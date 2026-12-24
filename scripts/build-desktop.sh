@@ -51,11 +51,10 @@ case "$MIRROR" in
     export npm_config_registry="${DEAPTH_NPM_REGISTRY:-https://registry.npmjs.org}" ;;
 esac
 export CSC_IDENTITY_AUTO_DISCOVERY=false
-export CSC_LINK=""
-export CSC_KEY_PASSWORD=""
-export APPLE_ID=""
-export APPLE_APP_SPECIFIC_PASSWORD=""
-export APPLE_TEAM_ID=""
+# Do NOT export CSC_LINK/CSC_KEY_PASSWORD as empty strings: electron-builder treats an
+# empty CSC_LINK as a certificate path and fails with "not a file". Unset them so a local
+# build simply skips code signing (ad-hoc signed after packaging on macOS).
+unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
 
 if [ -x "$DEAPTH_HOME/runtime/node/bin/node" ]; then
   export PATH="$DEAPTH_HOME/runtime/node/bin:$DEAPTH_HOME/runtime/bin:$PATH"

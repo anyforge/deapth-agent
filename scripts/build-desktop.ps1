@@ -28,8 +28,12 @@ if ($Mirror -eq 'cn') {
   $env:npm_config_registry = if ($env:DEAPTH_NPM_REGISTRY) { $env:DEAPTH_NPM_REGISTRY } else { 'https://registry.npmjs.org' }
 }
 $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
-$env:CSC_LINK = ''
-$env:CSC_KEY_PASSWORD = ''
+# Do NOT set CSC_LINK/CSC_KEY_PASSWORD to empty strings: electron-builder treats an empty
+# CSC_LINK as a certificate path and fails with "not a file". Remove them so a local build
+# simply skips code signing.
+foreach ($v in 'CSC_LINK','CSC_KEY_PASSWORD','APPLE_ID','APPLE_APP_SPECIFIC_PASSWORD','APPLE_TEAM_ID') {
+  Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+}
 
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Fail 'Node.js not found; install Node.js 24+ or run the one-click installer (bundles Node)' }
 $major = [int](node -p "process.versions.node.split('.')[0]")
