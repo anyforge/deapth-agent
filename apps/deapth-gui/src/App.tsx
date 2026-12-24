@@ -533,6 +533,7 @@ export default function App() {
   useEffect(() => { if (!filterOpen) return; const h = (e: PointerEvent) => { if (filterRef.current && !filterRef.current.contains(e.target as Node)) setFilterOpen(false) }; document.addEventListener('pointerdown', h); return () => document.removeEventListener('pointerdown', h) }, [filterOpen])
   const [ctxChars, setCtxChars] = useState(0)
   const [attachments, setAttachments] = useState<string[]>([])
+  const [pasteChips, setPasteChips] = useState<Array<{ id: number; lines: number; path: string }>>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [expandedTrace, setExpandedTrace] = useState<number | null>(null)
@@ -1213,14 +1214,15 @@ export default function App() {
     try { interruptedRef.current = null; setMessages(prev => [...prev, { role: 'user', text: prevUser.text }]); appendLocalTrace('user/message', { content: prevUser.text }); setCtxChars(c => c + prevUser.text.length + 24); setBusy(true); turnStartRef.current = Date.now(); await gw.rpc('prompt.submit', { session_id: sid, text: prevUser.text, early_admission: true }) } catch (e) { setBusy(false); setConnError(String((e as Error)?.message ?? e)) }
   }
   const submit = async () => {
-    const text = input.trim()
+    const pastes = pasteChips.slice()
+    const text = [input.trim(), ...pastes.map(p => `[Pasted text #${p.id}: ${p.lines} lines → ${p.path}]`)].filter(Boolean).join('\n')
     if (!text) return
     if (busy) {
       if (!sid) return
-      setInput(''); setSlashOpen(false); resetComposerHeight()
+      setInput(''); setPasteChips([]); setSlashOpen(false); resetComposerHeight()
       pushNotice('steer', 'Correction queued — injected into the running turn after the current step', { kind: 'steer', level: 'info' })
       try { await gw.rpc('session.steer', { session_id: sid, message: text }) }
-      catch (e) { setNotices(prev => prev.filter(n => n.key !== 'steer')); setConnError(String((e as Error)?.message ?? e)); setInput(text) }
+      catch (e) { setNotices(prev => prev.filter(n => n.key !== 'steer')); setConnError(String((e as Error)?.message ?? e)); setInput(input); setPasteChips(pastes) }
       return
     }
     let target = sid
@@ -1229,7 +1231,7 @@ export default function App() {
       // newSession updates state asynchronously; create directly for first submit
       try { const r = await gw.rpc<{ session_id: string }>('session.create', { source: 'desktop', request_id: `gui-${Date.now()}`, workspaceId }); target = r.session_id; setSid(target) } catch (e) { setMessages(prev => [...prev, { role: 'assistant', text: `Error: ${String((e as Error)?.message ?? e)}` }]); return }
     }
-    setInput(''); setSlashOpen(false); resetComposerHeight()
+    setInput(''); setPasteChips([]); setSlashOpen(false); resetComposerHeight()
     const atts = attachments.slice(); setAttachments([])
     setMessages(prev => [...prev, { role: 'user', text: atts.length ? `${text}\n📎 ${atts.map(a => a.split('/').pop()).join(', ')}` : text }])
     appendLocalTrace('user/message', { content: text })
@@ -1282,7 +1284,7 @@ export default function App() {
     e.preventDefault()
     const seq = ++pasteSeqRef.current
     void window.deapthDesktop?.savePaste({ text: normalized, seq }).then(r => {
-      if (r?.ok && r.path) insertTextAtCursor(`[Pasted text #${seq}: ${r.lines ?? lineCount} lines → ${r.path}]`)
+      if (r?.ok && r.path) setPasteChips(prev => [...prev, { id: seq, lines: r.lines ?? lineCount, path: r.path as string }])
       else insertTextAtCursor(normalized)
     }).catch(() => insertTextAtCursor(normalized))
   }
@@ -2063,7 +2065,10 @@ export default function App() {
                   <button className="ct-pill strong" title="Switch model" onClick={() => void toggleModelMenu()}>◆ {modelInfo.provider || 'model'} / {modelInfo.model || '—'} ▾</button>
                   <button className="ct-pill strong" title="Reasoning effort" onClick={() => setComposerMenu(m => m === 'reasoning' ? null : 'reasoning')}>↯ reasoning: {reasoning} ▾</button>
                 </div>
-                {attachments.length > 0 && <div className="att-chips">{attachments.map(f => <span className="att-chip" key={f} title={f}>📎 <span className="ellipsis">{f.split('/').pop()}</span><button onClick={() => setAttachments(prev => prev.filter(x => x !== f))}>×</button></span>)}</div>}
+                {(attachments.length > 0 || pasteChips.length > 0) && <div className="att-chips">
+                  {pasteChips.map(p => <span className="att-chip paste-chip" key={`paste-${p.id}`} title={`Pasted text #${p.id} · ${p.lines} lines → ${p.path}`}>📋 <span className="ellipsis">Pasted #{p.id} · {p.lines} lines</span><button onClick={() => setPasteChips(prev => prev.filter(x => x.id !== p.id))}>×</button></span>)}
+                  {attachments.map(f => <span className="att-chip" key={f} title={f}>📎 <span className="ellipsis">{f.split('/').pop()}</span><button onClick={() => setAttachments(prev => prev.filter(x => x !== f))}>×</button></span>)}
+                </div>}
                 {recording || transcribing ? (
                   <div className={`voice-capture ${recording ? 'recording' : 'transcribing'}`}>
                     {recording ? <>
@@ -2084,7 +2089,7 @@ export default function App() {
                   <button className="slash-btn" title="/" onClick={() => setSlashOpen(v => !v)}>/</button>
                   <div className="spacer" />
                   <button className={`voice-btn ${recording ? 'recording' : ''}`} title={recording ? 'Stop recording' : T('voice')} aria-label={T('voice')} onClick={() => void toggleVoiceRecord()}><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M19 11a7 7 0 0 1-14 0"/><path d="M12 18v3"/></svg></button>
-                  {busy ? <button className="send-btn stop" title="Stop" aria-label="Stop" onClick={() => void stop()}><IconStop width={12} height={12} /></button> : <button className="send-btn" title={T('send')} aria-label={T('send')} disabled={!input.trim()} onClick={() => void submit()}><IconSend width={15} height={15} /></button>}
+                  {busy ? <button className="send-btn stop" title="Stop" aria-label="Stop" onClick={() => void stop()}><IconStop width={12} height={12} /></button> : <button className="send-btn" title={T('send')} aria-label={T('send')} disabled={!input.trim() && pasteChips.length === 0} onClick={() => void submit()}><IconSend width={15} height={15} /></button>}
                 </div>
                 </>)}
               </div>

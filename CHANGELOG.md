@@ -11,6 +11,7 @@ All changes are recorded here. Version `1.x.x`: minor bumps for big changes, pat
 ### Changed
 
 - README (en/zh) and the docs home page now show demo GIFs of the TUI and Deapth Desktop (`assets/demo/`, `docs/public/demo/`), recorded against a local stub model.
+- Desktop composer: long pasted text now appears as an attachment-style chip (`📋 Pasted #N · M lines`) instead of injecting the `[Pasted text #N: … → path]` reference into the textarea; the submitted message still carries that reference.
 
 ## [1.0.0] - 2026-12-24
 
