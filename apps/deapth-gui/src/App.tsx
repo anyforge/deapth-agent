@@ -75,12 +75,15 @@ function buildRestoredMessages(raw: any[]): ChatMsg[] {
 
 const interruptedText = (partial: string) => (partial ? `${partial}\n\n*[interrupted]*` : '*[interrupted]*')
 
-/** Pasted-text references injected by the composer (`[Pasted text #N: X lines → /path]`). */
-const PASTE_REF_RE = /\[Pasted text #(\d+): (\d+) lines → ([^\]\n]+)\]/g
-type UserMsgPart = { kind: 'text'; text: string } | { kind: 'paste'; id: number; lines: number; path: string }
-/** Split a user message into plain text and paste-reference chips (Hermes-style attachment display). */
+/** Reference lines appended by the composer/gateway: `[Pasted text #N: X lines → path]` and `[Attached file: name → path]`. */
+const PASTE_REF_RE = /\[Pasted text #(\d+): (\d+) lines → ([^\]\n]+)\]|\[Attached file: ([^\]\n]+?) → ([^\]\n]+)\]/g
+type UserMsgPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'paste'; id: number; lines: number; path: string }
+  | { kind: 'file'; name: string; path: string }
+/** Split a user message into plain text + paste/attachment reference chips (Hermes-style). */
 function parseUserMessage(text: string): UserMsgPart[] {
-  if (!text.includes('[Pasted text #')) return [{ kind: 'text', text }]
+  if (!text.includes('[Pasted text #') && !text.includes('[Attached file:')) return [{ kind: 'text', text }]
   const out: UserMsgPart[] = []
   let last = 0
   const re = new RegExp(PASTE_REF_RE.source, 'g')
@@ -88,7 +91,8 @@ function parseUserMessage(text: string): UserMsgPart[] {
   while ((m = re.exec(text))) {
     const before = text.slice(last, m.index).replace(/\n+$/, '')
     if (before.trim()) out.push({ kind: 'text', text: before })
-    out.push({ kind: 'paste', id: Number(m[1]), lines: Number(m[2]), path: String(m[3]).trim() })
+    if (m[1] !== undefined) out.push({ kind: 'paste', id: Number(m[1]), lines: Number(m[2]), path: String(m[3]).trim() })
+    else out.push({ kind: 'file', name: String(m[4]).trim(), path: String(m[5]).trim() })
     last = m.index + m[0].length
     while (text[last] === '\n') last += 1
   }
@@ -98,7 +102,7 @@ function parseUserMessage(text: string): UserMsgPart[] {
 }
 
 /** User message bubble content: plain text + paste-reference / attachment chips. */
-function UserBubble({ msg, onOpenPaste }: { msg: ChatMsg; onOpenPaste: (id: number, path: string) => void }) {
+function UserBubble({ msg, onOpen }: { msg: ChatMsg; onOpen: (label: string, path: string) => void }) {
   const parts = parseUserMessage(msg.text)
   const attachments = msg.attachments ?? []
   if (parts.length === 1 && parts[0].kind === 'text' && attachments.length === 0) return <>{msg.text}</>
@@ -106,7 +110,9 @@ function UserBubble({ msg, onOpenPaste }: { msg: ChatMsg; onOpenPaste: (id: numb
     <>
       {parts.map((p, j) => p.kind === 'text'
         ? <span key={j}>{p.text}</span>
-        : <button type="button" className="msg-paste-chip" key={j} title={p.path} onClick={() => onOpenPaste(p.id, p.path)}>📋 <span className="ellipsis">Pasted #{p.id} · {p.lines} lines</span></button>)}
+        : p.kind === 'paste'
+          ? <button type="button" className="msg-paste-chip" key={j} title={p.path} onClick={() => onOpen(`Pasted text #${p.id}`, p.path)}>📋 <span className="ellipsis">Pasted #{p.id} · {p.lines} lines</span></button>
+          : <button type="button" className="msg-paste-chip" key={j} title={p.path} onClick={() => onOpen(p.name, p.path)}>📎 <span className="ellipsis">{p.name}</span></button>)}
       {attachments.length > 0 && <span className="msg-att-row">{attachments.map((f, k) => <span key={k} className="msg-paste-chip att" title={f}>📎 <span className="ellipsis">{String(f).split('/').pop()}</span></span>)}</span>}
     </>
   )
@@ -1329,10 +1335,20 @@ export default function App() {
     if (!over) return
     e.preventDefault()
     const seq = ++pasteSeqRef.current
-    void window.deapthDesktop?.savePaste({ text: normalized, seq }).then(r => {
-      if (r?.ok && r.path) setPasteChips(prev => [...prev, { id: seq, lines: r.lines ?? lineCount, path: r.path as string }])
-      else insertTextAtCursor(normalized)
-    }).catch(() => insertTextAtCursor(normalized))
+    const localFallback = () => {
+      void window.deapthDesktop?.savePaste({ text: normalized, seq }).then(r => {
+        if (r?.ok && r.path) setPasteChips(prev => [...prev, { id: seq, lines: r.lines ?? lineCount, path: r.path as string }])
+        else insertTextAtCursor(normalized)
+      }).catch(() => insertTextAtCursor(normalized))
+    }
+    // Store the paste in the session's workspace artifacts (previewable via /artifact); the local
+    // IPC fallback writes under ~/.deapth/pastes when the gateway isn't available.
+    void gw.rpc<{ path?: string; lines?: number }>('paste.collapse', { text: normalized, ...(sid ? { session_id: sid } : {}) })
+      .then(r => {
+        if (r && r.path) setPasteChips(prev => [...prev, { id: seq, lines: r.lines ?? lineCount, path: String(r.path) }])
+        else localFallback()
+      })
+      .catch(localFallback)
   }
   const resetComposerHeight = () => { if (composerRef.current) composerRef.current.style.height = 'auto' }
   const pickAttachments = async () => { try { const files = await window.deapthDesktop?.pickFiles(); if (files?.length) setAttachments(prev => [...prev, ...files].slice(0, 8)) } catch { /* ignore */ } }
@@ -2040,7 +2056,7 @@ export default function App() {
                       </div>
                 )}
                 {messages.length > visibleMessages.length && <button className="btn" onClick={() => setShowAllMessages(true)}>Show earlier {messages.length - visibleMessages.length} messages</button>}{visibleMessages.map((m, i) => m.role === 'user' ? (
-                  <div className="turn user" key={i}><div className="u-row"><div className="u-avatar">YOU</div><div className="u-bubble"><UserBubble msg={m} onOpenPaste={(id, path) => { void openPreview(`Pasted text #${id}`, path); setInspectorOpen(true) }} /></div></div></div>
+                  <div className="turn user" key={i}><div className="u-row"><div className="u-avatar">YOU</div><div className="u-bubble"><UserBubble msg={m} onOpen={(label, path) => { void openPreview(label, path); setInspectorOpen(true) }} /></div></div></div>
                 ) : (
                   <div className="turn agent" key={i}><div className="a-row"><div className="a-avatar">A</div><div className="a-col"><div className="a-head"><b>DEAPTH</b> <span>·</span> <span>{T('final')}</span></div>{m.summary && <details className="work-summary"><summary><span className="ok">✓ Done</span> · worked {(m.summary.workedMs / 1000).toFixed(1)}s</summary><div className="summary-expand">
                   {(m.summary.steps?.length ?? 0) > 0 ? (m.summary.steps ?? []).map((st, si) => {

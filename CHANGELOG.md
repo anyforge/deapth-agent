@@ -2,6 +2,13 @@
 
 All changes are recorded here. Version `1.x.x`: minor bumps for big changes, patch for small fixes, major stays untouched.
 
+## [1.0.3] - 2026-12-25
+
+### Fixed
+
+- **Paste preview 403**: desktop pastes are now stored in the session workspace artifacts (`workspace/<ws>/artifacts/pastes/…` via `paste.collapse`) instead of `~/.deapth/pastes`, so clicking a `Pasted #N` chip opens the text in the preview pane; the legacy `~/.deapth/pastes` directory is also accepted by the `/artifact` endpoint so existing chips keep working.
+- **Uploaded files stay out of the message text**: attachments are copied into the workspace artifacts (`artifacts/uploads/<tag>-<name>`) for a persistent reference, and the user message carries a compact `[Attached file: <name> → <path>]` line rendered as a chip — the file content is no longer inlined into the conversation/history; the model reads the stored copy by path (same as pasted text). Chips preview the stored artifact.
+
 ## [1.0.2] - 2026-12-25
 
 ### Added

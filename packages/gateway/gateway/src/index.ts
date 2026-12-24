@@ -82,7 +82,7 @@ import '@deapth/scope'
 const execAsync = promisify(execCb)
 
 /** Application version (used for the brand-area `Deapth Agent v<version>` display; session format version is separate). */
-const DEAPTH_APP_VERSION = '1.0.2'
+const DEAPTH_APP_VERSION = '1.0.3'
 
 /** Profile home used for TUI admission (canonical path, mirrors the TUI submissionDestination canonicalHome). */
 function canonicalProfileHome(): string {
@@ -3730,24 +3730,23 @@ export class GatewayService extends Service {
           }
           if (parts.length) initialText = `${parts.join('\n\n---\n\n')}\n\n${initialText}`
         }
-        // Non-image attachments: reference the path and inline the text of small text files
-        // (md / txt / code / json / yaml / csv …) so the model can read them without a tool call.
+        // Non-image attachments: copy each file into the session workspace artifacts (`uploads/`) so the
+        // reference is persistent (the source path may move/be deleted), then pass a compact reference
+        // line — the GUI renders it as a chip and the model can read the file by path (Hermes-style).
         if (fileAttachments.length) {
-          const textExt = /^(?:md|markdown|txt|json|jsonl|yaml|yml|csv|tsv|js|mjs|cjs|ts|tsx|jsx|py|go|rs|java|c|h|cc|cpp|hpp|cs|rb|php|sh|bash|zsh|fish|html|htm|css|scss|xml|toml|ini|cfg|conf|env|sql|log|vue|svelte|kt|swift|lock)$/i
-          const MAX_INLINE_CHARS = 60000
-          const blocks = fileAttachments.map((f) => {
-            const ext = (f.name.includes('.') ? f.name.split('.').pop() ?? '' : '').toLowerCase()
-            let body = ''
-            if (textExt.test(ext) && f.size <= 2 * 1024 * 1024) {
-              try {
-                const raw = readFileSync(f.path, 'utf8')
-                const clipped = raw.length > MAX_INLINE_CHARS ? raw.slice(0, MAX_INLINE_CHARS) : raw
-                body = `\n\`\`\`\n${clipped}${raw.length > MAX_INLINE_CHARS ? `\n… (truncated: showing ${MAX_INLINE_CHARS} of ${raw.length} chars — read the file for the rest)` : ''}\n\`\`\``
-              } catch { body = '' }
+          const artifactDir = (session.header as unknown as { artifactDir?: string }).artifactDir
+          const refs: string[] = []
+          for (const f of fileAttachments) {
+            try {
+              const buf = readFileSync(f.path)
+              const stored = await this.ctx.paste.saveArtifact(String(session.id), 'uploads', f.name, buf, artifactDir)
+              refs.push(`[Attached file: ${f.name} → ${stored}]`)
+            } catch (e) {
+              this.respondError(req, -32603, `attachment copy failed: ${String((e as Error)?.message ?? e)}`)
+              return
             }
-            return `[Attached file: ${f.path} (${f.name}, ${f.size} bytes)]${body}`
-          })
-          initialText = `${initialText}\n\n${blocks.join('\n\n')}`
+          }
+          initialText = `${initialText}\n${refs.join('\n')}`
         }
         if (params.yolo === true || launch.yolo === true) { try { this.ctx.approval.enableSessionYolo(String(session.id)) } catch { /* ignore */ } }
         const sessionReasoning = (session.header as unknown as { reasoningEffort?: unknown }).reasoningEffort
@@ -5484,7 +5483,7 @@ export class GatewayService extends Service {
         let abs: string
         try { abs = realpathSync(raw) } catch { res.statusCode = 404; res.end('not found'); return }
         const home = this.deapthHome()
-        const roots = [join(home, 'workspace'), join(home, 'states', 'cache')]
+        const roots = [join(home, 'workspace'), join(home, 'states', 'cache'), join(home, 'pastes')]
           .map((p) => { try { return realpathSync(p) } catch { return resolve(p) } })
         if (!roots.some((root) => abs === root || abs.startsWith(root + '/'))) { res.statusCode = 403; res.end('forbidden'); return }
         let st

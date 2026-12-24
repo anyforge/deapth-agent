@@ -316,7 +316,7 @@ class AcpSubagentProvider implements SubagentProvider {
         const initRes = await raceStartup(conn.request<AcpInitializeResult>('initialize', {
           protocolVersion: ACP_PROTOCOL_VERSION,
           clientCapabilities: { fs: { readTextFile: this.config.fsRead === true, writeTextFile: this.config.fsWrite === true } },
-          clientInfo: { name: 'deapth-agent', version: '1.0.2' },
+          clientInfo: { name: 'deapth-agent', version: '1.0.3' },
         }, { timeoutMs: startupTimeoutMs }))
         initCapabilities = Boolean((initRes as { agentCapabilities?: { promptCapabilities?: { image?: boolean } } } | undefined)?.agentCapabilities?.promptCapabilities?.image)
         const session = await raceStartup(conn.request<AcpNewSessionResult>('session/new', { cwd, mcpServers: [] }, { timeoutMs: startupTimeoutMs }))
