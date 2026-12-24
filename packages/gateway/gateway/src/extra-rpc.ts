@@ -25,6 +25,12 @@ import { createRequire } from 'node:module'
 import { allocateArtifactPath, sessionTag } from '@deapth/paste'
 import { getCuaDriverStatus, getCuaPermissionsStatus, installCuaDriverFromRepo, runCuaDriver, setCuaPreference, readCuaPreferences, getCuaAutostartStatus, syncCuaAutostart } from '@deapth/shared/computer-use'
 
+/** First non-blank string: an empty config value (`api_key: ''`) must not mask key_env / env fallbacks. */
+function firstNonEmpty(...vals: unknown[]): string {
+  for (const v of vals) { const s = typeof v === 'string' ? v.trim() : ''; if (s) return s }
+  return ''
+}
+
 export interface ExtraRpcBridge {
   ctx: any
   home: string
@@ -195,7 +201,7 @@ function setEnvForCaps(cfg: any, b: ExtraRpcBridge): void {
     const pconf = (slug && cfg.model_providers?.[slug]) ? cfg.model_providers[slug] : (cfg.model || {})
     const model = String(cfg.model?.model ?? pconf.model ?? '')
     const keyEnv = String(pconf.key_env ?? cfg.model?.key_env ?? '').trim()
-    const apiKey = String(pconf.api_key ?? cfg.model?.api_key ?? (keyEnv ? process.env[keyEnv] : '') ?? process.env.DEAPTH_MODEL_API_KEY ?? '').trim()
+    const apiKey = firstNonEmpty(pconf.api_key, cfg.model?.api_key, keyEnv ? process.env[keyEnv] : '', process.env.DEAPTH_MODEL_API_KEY)
     const base = String(pconf.base_url ?? cfg.model?.base_url ?? '').trim()
     if (apiKey) process.env.DEAPTH_MODEL_API_KEY = apiKey
     if (base) process.env.DEAPTH_MODEL_BASE_URL = base
@@ -207,7 +213,7 @@ function setEnvForCaps(cfg: any, b: ExtraRpcBridge): void {
       outer: for (const [s2, pc] of candidates) {
         const map = pc?.model_capabilities && typeof pc.model_capabilities === 'object' ? pc.model_capabilities : {}
         for (const [m2, c] of Object.entries(map as Record<string, any>)) {
-          if (c?.vision === true) { visionModel = m2; visBase = String(pc?.base_url ?? base ?? ''); visKey = String(pc?.api_key ?? (pc?.key_env ? process.env[String(pc.key_env)] : '') ?? apiKey ?? ''); break outer }
+          if (c?.vision === true) { visionModel = m2; visBase = String(pc?.base_url ?? base ?? ''); visKey = firstNonEmpty(pc?.api_key, pc?.key_env ? process.env[String(pc.key_env)] : '', apiKey); break outer }
         }
       }
     }
@@ -1301,7 +1307,7 @@ export async function handleExtraRpc(b: ExtraRpcBridge, method: string, params: 
         if (!force && existing.length > 0) return ok({ ok: true, provider: slug, models: existing, cached: true })
         const base = String(params.base_url ?? pconf.base_url ?? cfg.model?.base_url ?? 'https://api.openai.com/v1').trim().replace(/\/+$/, '')
         const keyEnv = String(pconf.key_env ?? cfg.model?.key_env ?? '').trim()
-        const apiKey = String(pconf.api_key ?? cfg.model?.api_key ?? (keyEnv ? process.env[keyEnv] : '') ?? process.env.DEAPTH_MODEL_API_KEY ?? '').trim()
+        const apiKey = firstNonEmpty(pconf.api_key, cfg.model?.api_key, keyEnv ? process.env[keyEnv] : '', process.env.DEAPTH_MODEL_API_KEY)
         const headers: Record<string, string> = { Accept: 'application/json' }
         if (apiKey) headers.Authorization = `Bearer ${apiKey}`
         const res = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(9000) })
@@ -1348,7 +1354,7 @@ export async function handleExtraRpc(b: ExtraRpcBridge, method: string, params: 
       const model = (str(params, 'model') ?? String(pconf.model ?? cfg.model?.model ?? '')).trim()
       const base = String(params.base_url ?? pconf.base_url ?? cfg.model?.base_url ?? 'https://api.openai.com/v1').trim().replace(/\/+$/, '')
       const keyEnv = String(pconf.key_env ?? cfg.model?.key_env ?? '').trim()
-      const apiKey = String(pconf.api_key ?? cfg.model?.api_key ?? (keyEnv ? process.env[keyEnv] : '') ?? process.env.DEAPTH_MODEL_API_KEY ?? '').trim()
+      const apiKey = firstNonEmpty(pconf.api_key, cfg.model?.api_key, keyEnv ? process.env[keyEnv] : '', process.env.DEAPTH_MODEL_API_KEY)
       const started = Date.now()
       try {
         const headers: Record<string, string> = { Accept: 'application/json' }
