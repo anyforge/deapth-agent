@@ -7,12 +7,16 @@ All changes are recorded here. Version `1.x.x`: minor bumps for big changes, pat
 ### Fixed
 
 - **TUI leaves no blank sessions behind**: opening and closing the TUI without sending anything created a new empty session on every launch, which showed up as blank conversations in the Desktop sidebar. On startup the TUI now reuses a trailing empty session — `session.most_recent` reports `size_bytes` / `empty` — and only creates a fresh session when the latest one has content.
+- **Desktop preview pane no longer pops a blank white view for a localhost URL that merely appears in file contents** (e.g. a script's `http://127.0.0.1:8080/health`): auto-preview now probes reachability first, and a failed load hides the embedded view and shows the error (Reload clears it).
+- Session auto-title strips `[Pasted text #N: … → path]` references so a paste-only message doesn't become the conversation name.
 
 ### Changed
 
 - README (en/zh) and the docs home page now show demo GIFs of the TUI and Deapth Desktop (`assets/demo/`, `docs/public/demo/`), recorded against a local stub model.
 - Desktop sidebar brand is now a two-part lockup — solid `DEAPTH` + a smaller gradient `AGENT` (blue → violet → pink), a fading hairline underneath and a blue/violet glow on the logo.
 - Desktop composer: long pasted text now appears as an attachment-style chip (`📋 Pasted #N · M lines`) instead of injecting the `[Pasted text #N: … → path]` reference into the textarea; the submitted message still carries that reference.
+- Desktop user-message bubbles render paste references and file attachments as chips (click a paste chip to open the text in the preview pane) instead of raw `[Pasted text …]` / `📎 …` text.
+- Attachments accept non-image files: images stay multimodal inputs, while other files (md / txt / code / json / yaml / csv …) are passed as `[Attached file: path (name, size)]` blocks with the text inlined (up to 60k chars; larger/binary files are referenced by path only).
 
 ## [1.0.0] - 2026-12-24
 

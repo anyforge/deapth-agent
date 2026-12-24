@@ -3622,7 +3622,7 @@ export class GatewayService extends Service {
         try {
           const hdr = session.header as unknown as { id: string; title?: string | null }
           if (!hdr.title || !String(hdr.title).trim()) {
-            const firstLine = rawText.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
+            const firstLine = rawText.replace(/\[Pasted text #\d+: \d+ lines → [^\]]+\]/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
             if (firstLine) {
               hdr.title = firstLine
               ;(session.header as unknown as Record<string, unknown>).updatedAt = Date.now()
@@ -3650,15 +3650,17 @@ export class GatewayService extends Service {
           ?? (typeof launch.provider === 'string' && launch.provider.trim() ? launch.provider.trim() : undefined)
         const runModel = (typeof params.model === 'string' && params.model.trim() ? params.model.trim() : undefined)
           ?? (typeof launch.model === 'string' && launch.model.trim() ? launch.model.trim() : undefined)
-        // P1-10 attachments/images: validate path/type/size, convert to images for the multimodal user message.
+        // P1-10 attachments/images: validate path/type/size; images become multimodal inputs,
+        // other files (md/txt/code/pdf/…) are passed to the model as attached-file blocks.
         const pendingImages: string[] = []
+        const fileAttachments: Array<{ path: string; name: string; size: number }> = []
         {
           const rawAtts: unknown[] = []
           if (Array.isArray(params.attachments)) rawAtts.push(...params.attachments)
           if (Array.isArray(params.images)) rawAtts.push(...params.images)
           const imageExt = /^(?:png|jpe?g|gif|webp)$/i
           for (const att of rawAtts) {
-            if (pendingImages.length >= 8) { this.respondError(req, -32602, 'too many attachments (max 8)'); return }
+            if (pendingImages.length + fileAttachments.length >= 8) { this.respondError(req, -32602, 'too many attachments (max 8)'); return }
             const obj = att && typeof att === 'object' ? att as Record<string, unknown> : undefined
             let rawPath = typeof att === 'string' ? att : (typeof obj?.path === 'string' ? obj.path : '')
             if (rawPath.startsWith('~/')) rawPath = join(homedir(), rawPath.slice(2))
@@ -3671,8 +3673,8 @@ export class GatewayService extends Service {
             const mime = String(obj?.mime ?? obj?.mime_type ?? '').toLowerCase()
             const ext = rawPath.split('.').pop() ?? ''
             const isImage = imageExt.test(ext) || mime.startsWith('image/')
-            if (!isImage) { this.respondError(req, -32602, `unsupported attachment type (only images are supported): ${rawPath}`); return }
-            pendingImages.push(resolve(rawPath))
+            if (isImage) pendingImages.push(resolve(rawPath))
+            else fileAttachments.push({ path: resolve(rawPath), name: rawPath.split(/[\\/]/).filter(Boolean).pop() ?? 'attachment', size: st.size })
           }
         }
         const runReasoning = typeof (params.reasoning ?? params.reasoning_effort) === 'string' && String(params.reasoning ?? params.reasoning_effort).trim()
@@ -3727,6 +3729,25 @@ export class GatewayService extends Service {
             } catch { /* ignore unknown skills */ }
           }
           if (parts.length) initialText = `${parts.join('\n\n---\n\n')}\n\n${initialText}`
+        }
+        // Non-image attachments: reference the path and inline the text of small text files
+        // (md / txt / code / json / yaml / csv …) so the model can read them without a tool call.
+        if (fileAttachments.length) {
+          const textExt = /^(?:md|markdown|txt|json|jsonl|yaml|yml|csv|tsv|js|mjs|cjs|ts|tsx|jsx|py|go|rs|java|c|h|cc|cpp|hpp|cs|rb|php|sh|bash|zsh|fish|html|htm|css|scss|xml|toml|ini|cfg|conf|env|sql|log|vue|svelte|kt|swift|lock)$/i
+          const MAX_INLINE_CHARS = 60000
+          const blocks = fileAttachments.map((f) => {
+            const ext = (f.name.includes('.') ? f.name.split('.').pop() ?? '' : '').toLowerCase()
+            let body = ''
+            if (textExt.test(ext) && f.size <= 2 * 1024 * 1024) {
+              try {
+                const raw = readFileSync(f.path, 'utf8')
+                const clipped = raw.length > MAX_INLINE_CHARS ? raw.slice(0, MAX_INLINE_CHARS) : raw
+                body = `\n\`\`\`\n${clipped}${raw.length > MAX_INLINE_CHARS ? `\n… (truncated: showing ${MAX_INLINE_CHARS} of ${raw.length} chars — read the file for the rest)` : ''}\n\`\`\``
+              } catch { body = '' }
+            }
+            return `[Attached file: ${f.path} (${f.name}, ${f.size} bytes)]${body}`
+          })
+          initialText = `${initialText}\n\n${blocks.join('\n\n')}`
         }
         if (params.yolo === true || launch.yolo === true) { try { this.ctx.approval.enableSessionYolo(String(session.id)) } catch { /* ignore */ } }
         const sessionReasoning = (session.header as unknown as { reasoningEffort?: unknown }).reasoningEffort

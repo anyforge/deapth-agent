@@ -75,6 +75,43 @@ function buildRestoredMessages(raw: any[]): ChatMsg[] {
 
 const interruptedText = (partial: string) => (partial ? `${partial}\n\n*[interrupted]*` : '*[interrupted]*')
 
+/** Pasted-text references injected by the composer (`[Pasted text #N: X lines → /path]`). */
+const PASTE_REF_RE = /\[Pasted text #(\d+): (\d+) lines → ([^\]\n]+)\]/g
+type UserMsgPart = { kind: 'text'; text: string } | { kind: 'paste'; id: number; lines: number; path: string }
+/** Split a user message into plain text and paste-reference chips (Hermes-style attachment display). */
+function parseUserMessage(text: string): UserMsgPart[] {
+  if (!text.includes('[Pasted text #')) return [{ kind: 'text', text }]
+  const out: UserMsgPart[] = []
+  let last = 0
+  const re = new RegExp(PASTE_REF_RE.source, 'g')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) {
+    const before = text.slice(last, m.index).replace(/\n+$/, '')
+    if (before.trim()) out.push({ kind: 'text', text: before })
+    out.push({ kind: 'paste', id: Number(m[1]), lines: Number(m[2]), path: String(m[3]).trim() })
+    last = m.index + m[0].length
+    while (text[last] === '\n') last += 1
+  }
+  const rest = text.slice(last)
+  if (rest.trim()) out.push({ kind: 'text', text: rest })
+  return out
+}
+
+/** User message bubble content: plain text + paste-reference / attachment chips. */
+function UserBubble({ msg, onOpenPaste }: { msg: ChatMsg; onOpenPaste: (id: number, path: string) => void }) {
+  const parts = parseUserMessage(msg.text)
+  const attachments = msg.attachments ?? []
+  if (parts.length === 1 && parts[0].kind === 'text' && attachments.length === 0) return <>{msg.text}</>
+  return (
+    <>
+      {parts.map((p, j) => p.kind === 'text'
+        ? <span key={j}>{p.text}</span>
+        : <button type="button" className="msg-paste-chip" key={j} title={p.path} onClick={() => onOpenPaste(p.id, p.path)}>📋 <span className="ellipsis">Pasted #{p.id} · {p.lines} lines</span></button>)}
+      {attachments.length > 0 && <span className="msg-att-row">{attachments.map((f, k) => <span key={k} className="msg-paste-chip att" title={f}>📎 <span className="ellipsis">{String(f).split('/').pop()}</span></span>)}</span>}
+    </>
+  )
+}
+
 type PreviewTab = 'trace' | 'browser' | 'files' | 'artifacts'
 interface SessionPreviewState { inspectorOpen?: boolean; inspTab?: PreviewTab; browserUrl?: string; browserInput?: string; preview?: { name: string; path: string } }
 interface WbBounds { x: number; y: number; w: number; h: number }
@@ -927,7 +964,16 @@ export default function App() {
     for (const raw of urls) {
       const u = raw.replace(/[.,;:]+$/, '')
       if (autoPreviewedRef.current.has(u)) continue
-      autoPreviewedRef.current.add(u); openPreviewUrl(u); break
+      autoPreviewedRef.current.add(u)
+      // Only auto-open when something is actually listening: a URL merely mentioned inside
+      // file contents (e.g. a script's "http://127.0.0.1:8080/health") must not pop a blank preview.
+      const probe = new AbortController()
+      const timer = window.setTimeout(() => probe.abort(), 1200)
+      void fetch(u, { method: 'GET', mode: 'no-cors', cache: 'no-store', signal: probe.signal })
+        .then(() => { if (!probe.signal.aborted) openPreviewUrl(u) })
+        .catch(() => { /* not reachable — skip */ })
+        .finally(() => window.clearTimeout(timer))
+      break
     }
   }
   useEffect(() => {
@@ -1233,7 +1279,7 @@ export default function App() {
     }
     setInput(''); setPasteChips([]); setSlashOpen(false); resetComposerHeight()
     const atts = attachments.slice(); setAttachments([])
-    setMessages(prev => [...prev, { role: 'user', text: atts.length ? `${text}\n📎 ${atts.map(a => a.split('/').pop()).join(', ')}` : text }])
+    setMessages(prev => [...prev, { role: 'user', text, ...(atts.length ? { attachments: atts } : {}) }])
     appendLocalTrace('user/message', { content: text })
     setCtxChars(c => c + text.length + 24)
     interruptedRef.current = null; setBusy(true); turnStartRef.current = Date.now()
@@ -1789,7 +1835,7 @@ export default function App() {
     if (e.key === 'Escape') { setSlashOpen(false); if (busy) void stop() }
   }
   useEffect(() => {
-    if (inspTab !== 'browser' || !browserUrl) { void window.deapthDesktop?.browserHide(); return }
+    if (inspTab !== 'browser' || !browserUrl || browserError) { void window.deapthDesktop?.browserHide(); return }
     const host = browserHostRef.current
     if (!host) return
     let alive = true
@@ -1805,13 +1851,13 @@ export default function App() {
     const ro = new ResizeObserver(send); ro.observe(host)
     const off = window.deapthDesktop?.onBrowserEvent(ev => {
       if (ev.type === 'start') setBrowserLoading(true)
-      if (ev.type === 'stop') { setBrowserLoading(false); setBrowserError('') }
+      if (ev.type === 'stop') { setBrowserLoading(false) }
       if (ev.type === 'title' && ev.title) setBrowserTitle(ev.title)
       if (ev.url && ev.type !== 'fail') { setBrowserUrl(ev.url); setBrowserInput(ev.url) }
       if (ev.type === 'fail') { setBrowserLoading(false); setBrowserError(`${ev.desc || 'load failed'} (${ev.code ?? ''})`) }
     })
     return () => { alive = false; ro.disconnect(); off?.(); void window.deapthDesktop?.browserHide() }
-  }, [inspTab, browserUrl, browserViewport])
+  }, [inspTab, browserUrl, browserViewport, browserError])
   const openBrowser = () => {
     let u = browserInput.trim(); if (!u) return
     if (!/^https?:\/\//i.test(u)) u = u.startsWith('localhost') || u.startsWith('127.0.0.1') ? `http://${u}` : `https://${u}`
@@ -1994,7 +2040,7 @@ export default function App() {
                       </div>
                 )}
                 {messages.length > visibleMessages.length && <button className="btn" onClick={() => setShowAllMessages(true)}>Show earlier {messages.length - visibleMessages.length} messages</button>}{visibleMessages.map((m, i) => m.role === 'user' ? (
-                  <div className="turn user" key={i}><div className="u-row"><div className="u-avatar">YOU</div><div className="u-bubble">{m.text}</div></div></div>
+                  <div className="turn user" key={i}><div className="u-row"><div className="u-avatar">YOU</div><div className="u-bubble"><UserBubble msg={m} onOpenPaste={(id, path) => { void openPreview(`Pasted text #${id}`, path); setInspectorOpen(true) }} /></div></div></div>
                 ) : (
                   <div className="turn agent" key={i}><div className="a-row"><div className="a-avatar">A</div><div className="a-col"><div className="a-head"><b>DEAPTH</b> <span>·</span> <span>{T('final')}</span></div>{m.summary && <details className="work-summary"><summary><span className="ok">✓ Done</span> · worked {(m.summary.workedMs / 1000).toFixed(1)}s</summary><div className="summary-expand">
                   {(m.summary.steps?.length ?? 0) > 0 ? (m.summary.steps ?? []).map((st, si) => {
@@ -2125,7 +2171,7 @@ export default function App() {
                 <div className="browser-bar">
                   <button className="browser-nav" title="Back" onClick={() => void window.deapthDesktop?.browserAction('back')}>‹</button>
                   <button className="browser-nav" title="Forward" onClick={() => void window.deapthDesktop?.browserAction('forward')}>›</button>
-                  <button className="browser-nav" title="Reload" onClick={() => void window.deapthDesktop?.browserAction('reload')}>{browserLoading ? '×' : '↻'}</button>
+                  <button className="browser-nav" title="Reload" onClick={() => { setBrowserError(''); void window.deapthDesktop?.browserAction('reload') }}>{browserLoading ? '×' : '↻'}</button>
                   <input className="browser-url" value={browserInput} onChange={e => setBrowserInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') openBrowser() }} placeholder="https://… or http://localhost:3000" spellCheck={false} />
                   <button className="browser-nav" title="Open" onClick={openBrowser}>→</button>
                 </div>

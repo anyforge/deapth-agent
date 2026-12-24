@@ -761,3 +761,9 @@ button.profile:hover,button.profile.active{border-color:rgba(255,184,107,.35);ba
 .brand-deapth{font-weight:700;font-size:12.5px;letter-spacing:.1em;color:var(--text-primary)}
 .brand-agent{font-weight:700;font-size:9.5px;letter-spacing:.26em;background:linear-gradient(90deg,var(--accent-2),#8b5cf6 55%,#d96bd6 100%);-webkit-background-clip:text;background-clip:text;color:transparent;transform:translateY(-.5px)}
 .brand-rule{height:1px;border-radius:1px;background:linear-gradient(90deg,rgba(94,139,255,.55),rgba(139,92,246,.25) 55%,transparent)}
+.msg-paste-chip{display:inline-flex;align-items:center;gap:4px;max-width:230px;height:20px;padding:0 7px;margin:0 0 0 4px;border-radius:5px;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.2);font:10px/1 var(--font-mono);color:var(--text-secondary);vertical-align:middle;cursor:pointer}
+.msg-paste-chip:hover{color:var(--text-primary);border-color:rgba(255,255,255,.32)}
+.msg-paste-chip.att{cursor:default}
+.msg-att-row{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.msg-att-row .msg-paste-chip{margin-left:0}
+[data-theme=paper] .msg-paste-chip{border-color:rgba(15,23,35,.16);background:rgba(15,23,35,.05)}
