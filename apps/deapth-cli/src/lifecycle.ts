@@ -239,14 +239,31 @@ export async function repairCommand(args: string[] = []): Promise<number> {
 export async function guiCommand(args: string[] = []): Promise<number> {
   const root = findRepoRoot()
   const guiDir = join(root, 'apps', 'deapth-gui')
+  // Prefer the installed desktop app (desktop-installed.json is written by build-desktop.sh/.ps1).
+  if (!args.includes('--dev')) {
+    try {
+      const info = JSON.parse(readFileSync(desktopMarker(), 'utf8')) as { platform?: string; path?: string; bin?: string }
+      if (process.platform === 'darwin' && info.path && existsSync(info.path)) {
+        const r = spawnSync('open', ['-a', info.path], { stdio: 'inherit' })
+        if (r.status === 0) return 0
+        warn(`could not open ${info.path} — falling back to the checkout build`)
+      } else if (process.platform !== 'darwin' && info.bin && existsSync(info.bin)) {
+        const child = spawn(info.bin, [], { stdio: 'inherit', detached: process.platform === 'win32', env: { ...process.env, DEAPTH_ROOT: root } })
+        if (process.platform === 'win32') { child.unref(); return 0 }
+        return await new Promise<number>(res => { child.on('error', e => { warn(String(e.message || e)); res(1) }); child.on('exit', (c, s) => res(c ?? (s ? 1 : 0))) })
+      }
+    } catch { /* no desktop install marker → fall back to the checkout build */ }
+  }
   if (!existsSync(guiDir)) { warn('apps/deapth-gui not found in this checkout'); return 1 }
   if (args.includes('--dev')) {
     const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
     return run(pnpm, ['--filter', '@deapth/deapth-gui', 'dev'], root)
   }
   if (!existsSync(join(guiDir, 'dist-electron', 'main.js'))) { warn('GUI not built — run: pnpm gui:build'); return 1 }
-  const electron = join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'electron.cmd' : 'electron')
-  if (!existsSync(electron)) { warn('electron binary not installed — run: pnpm install'); return 1 }
+  // pnpm links the electron bin under apps/deapth-gui/node_modules/.bin (not the repo root).
+  const electronBin = process.platform === 'win32' ? 'electron.cmd' : 'electron'
+  const electron = [join(root, 'node_modules', '.bin', electronBin), join(guiDir, 'node_modules', '.bin', electronBin)].find((p) => existsSync(p))
+  if (!electron) { warn('electron binary not installed — run: pnpm install'); return 1 }
   line(`Launching Deapth Desktop (${electron})…`)
   const child = spawn(electron, ['.'], { cwd: guiDir, stdio: 'inherit', env: { ...process.env, DEAPTH_ROOT: root } })
   return await new Promise<number>(res => { child.on('error', e => { warn(String(e.message || e)); res(1) }); child.on('exit', (c, s) => res(c ?? (s ? 1 : 0))) })
