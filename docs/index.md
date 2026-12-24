@@ -59,6 +59,15 @@ features:
   <div class="slogan-sub">The more human craft you put in, the more intelligence you get.</div>
 </div>
 
+## Demo
+
+<p>
+  <img src="/demo/tui.gif" alt="Deapth TUI demo" width="49%" />
+  <img src="/demo/gui.gif" alt="Deapth Desktop demo" width="49%" />
+</p>
+
+Mock-recorded with a local stub model — no real model calls. Left: TUI; right: Deapth Desktop.
+
 ## Philosophy: the more human craft, the more intelligence
 
 We do not believe in a magic "one-click super intelligence" button. A dependable agent is built from the **human craft** you put in: how models and credentials are configured, how rules are written, how skills are distilled, how tools and MCP are integrated, how memory is layered, where approval boundaries sit, and how scheduled jobs are orchestrated. Deapth turns that craft into reusable, auditable, evolving engineering assets — the clearer the input, the more reliable the agent.

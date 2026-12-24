@@ -19,6 +19,14 @@ Deapth is a **local-first self-improve AI agent** built with TypeScript on the c
 > **Slogan — 有多少人工，就有多少智能 / The more human craft you put in, the more intelligence you get.**  
 > Deapth treats intelligence as an engineering output: the more explicit models, skills, tools, rules, memory and workflows you author, the more capable and reliable your agent becomes.
 
+## Demo
+
+Mock-recorded with a local stub model (no real model calls): TUI on the left, Deapth Desktop on the right.
+
+| TUI | Deapth Desktop |
+| --- | --- |
+| ![TUI demo](assets/demo/tui.gif) | ![Deapth Desktop demo](assets/demo/gui.gif) |
+
 ## Quick start
 
 One command installs Deapth (bundled Node.js + pnpm, the global `deapth` command, and Deapth Desktop). Only `git` and `curl`/`wget` are required — no system Node.js.

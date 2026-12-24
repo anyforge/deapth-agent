@@ -8,6 +8,10 @@ All changes are recorded here. Version `1.x.x`: minor bumps for big changes, pat
 
 - **TUI leaves no blank sessions behind**: opening and closing the TUI without sending anything created a new empty session on every launch, which showed up as blank conversations in the Desktop sidebar. On startup the TUI now reuses a trailing empty session — `session.most_recent` reports `size_bytes` / `empty` — and only creates a fresh session when the latest one has content.
 
+### Changed
+
+- README (en/zh) and the docs home page now show demo GIFs of the TUI and Deapth Desktop (`assets/demo/`, `docs/public/demo/`), recorded against a local stub model.
+
 ## [1.0.0] - 2026-12-24
 
 First release of Deapth — a local-first AI agent runtime.

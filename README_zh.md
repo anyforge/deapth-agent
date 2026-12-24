@@ -21,6 +21,14 @@ Deapth（深渊）是一个基于 TypeScript 与 cordis 内核构建的 **本地
 
 > English README: [README.md](README.md)
 
+## 演示
+
+以下 GIF 用本地 stub 模型 mock 录制（无真实模型调用）：左 TUI，右 Deapth Desktop。
+
+| TUI | Deapth Desktop |
+| --- | --- |
+| ![TUI 演示](assets/demo/tui.gif) | ![Deapth Desktop 演示](assets/demo/gui.gif) |
+
 ## 快速开始
 
 一条命令即可安装 Deapth（内置 Node.js + pnpm、全局 `deapth` 命令，以及 Deapth Desktop）。只需要 `git` 和 `curl`/`wget`，不需要系统预装 Node.js。

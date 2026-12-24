@@ -59,6 +59,15 @@ features:
   <div class="slogan-sub">The more human craft you put in, the more intelligence you get.</div>
 </div>
 
+## 演示
+
+<p>
+  <img src="/demo/tui.gif" alt="Deapth TUI 演示" width="49%" />
+  <img src="/demo/gui.gif" alt="Deapth Desktop 演示" width="49%" />
+</p>
+
+用本地 stub 模型 mock 录制，无真实模型调用。左：TUI；右：Deapth Desktop。
+
 ## 设计哲学：有多少人工，就有多少智能
 
 我们不相信“一键拥有超级智能”。一个可靠的智能体来自你明确投入的每一份**人工**：模型与凭证如何配置、规则如何写、技能如何沉淀、工具与 MCP 如何接入、记忆如何分层、审批边界如何设定、定时任务如何编排。Deapth 把这些“人工”变成可复用、可审计、可演进的工程资产——你投入得越清晰，智能体回报得越稳定。
