@@ -83,6 +83,12 @@ node apps/deapth-gui/scripts/stage-runtime.mjs || fail "stage-runtime failed"
 VERSION=$(node -p "require('./package.json').version")
 OS="$(uname -s)"
 cd apps/deapth-gui
+# Private npm cache for the one-off electron-builder npx: never depend on the user's global
+# npm metadata cache (a stale cache + ~/.npmrc prefer-offline=true makes
+# `npx electron-builder@latest` fail with ETARGET although the registry has the version).
+export npm_config_cache="$DEAPTH_HOME/runtime/.npm-cache"
+export npm_config_prefer_offline=false
+export npm_config_prefer_online=true
 BUILDER="npx --yes electron-builder@latest --config electron-builder.config.cjs"
 
 say "Packaging Deapth Desktop locally (unsigned; Developer ID not required for local build)..."

@@ -59,6 +59,13 @@ if ($LASTEXITCODE -ne 0) { Fail 'stage-runtime failed' }
 $version = node -p "require('./package.json').version"
 Set-Location (Join-Path $root 'apps\deapth-gui')
 
+# Private npm cache for the one-off electron-builder npx: never depend on the user's global
+# npm metadata cache (a stale cache + npmrc prefer-offline=true makes
+# `npx electron-builder@latest` fail with ETARGET although the registry has the version).
+$env:npm_config_cache = Join-Path $DeapthHome 'runtime\.npm-cache'
+$env:npm_config_prefer_offline = 'false'
+$env:npm_config_prefer_online = 'true'
+
 if ($Package) {
   Say 'Packaging Deapth Desktop installer (unsigned)...'
   npx --yes electron-builder@latest --config electron-builder.config.cjs --win nsis --publish never
