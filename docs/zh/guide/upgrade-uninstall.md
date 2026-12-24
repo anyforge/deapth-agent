@@ -71,7 +71,7 @@ Profile 目录内各自独立保存 `config.yaml、skills/、mcp/、plugins/、p
 
 ### 卸载 CLI / TUI / 源码
 
-删除源码目录或移除 `deapth` 别名/软链接即可。
+运行 `deapth uninstall --purge --yes`：会删除启动器、`~/.local/bin/deapth` 全局软链、安装器写入 shell rc 的 PATH 段以及 `~/.deapth`（含数据）；不带 `--purge` 则只删启动器与软链、保留数据。
 
 ### 清理数据（谨慎）
 

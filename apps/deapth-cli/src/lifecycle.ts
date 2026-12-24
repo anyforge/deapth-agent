@@ -1,6 +1,6 @@
 /** Install/update/uninstall/migrate/repair/launch desktop CLI (following Hermes's "install + runtime env check + doctor/update/uninstall" pattern). */
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { configMigrate } from './config.ts'
@@ -158,8 +158,38 @@ export async function updateCommand(args: string[] = []): Promise<number> {
 export async function uninstallCommand(args: string[] = []): Promise<number> {
   const home = homeDir(); const dry = args.includes('--dry-run')
   const launchers = [join(home, 'bin', 'deapth'), join(home, 'bin', 'deapth.cmd')]
+  // install also publishes the global command: ~/.local/bin/deapth → <home>/bin/deapth.
+  // Remove that symlink too (only when it points into DEAPTH_HOME, so a foreign binary is never touched).
+  const globalLink = join(homedir(), '.local', 'bin', 'deapth')
   line(`Deapth uninstall — DEAPTH_HOME=${home}${dry ? ' (dry-run)' : ''}`)
   for (const f of launchers) if (existsSync(f)) { line(`${dry ? 'would remove' : 'remove'} ${f}`); if (!dry) rmSync(f, { force: true }) }
+  try {
+    const target = readlinkSync(globalLink)
+    if (target.startsWith(home)) {
+      line(`${dry ? 'would remove' : 'remove'} ${globalLink} → ${target}`)
+      if (!dry) rmSync(globalLink, { force: true })
+    }
+  } catch { /* missing or not a symlink */ }
+  // Remove the installer's shell PATH block (# DEAPTH_CLI_PATH marker + the PATH line below it).
+  const rcFiles = process.env.SHELL?.endsWith('zsh')
+    ? [join(homedir(), '.zshrc'), join(homedir(), '.zprofile')]
+    : [join(homedir(), '.bashrc'), join(homedir(), '.profile'), join(homedir(), '.bash_profile'), join(homedir(), '.config', 'fish', 'config.fish')]
+  for (const f of rcFiles) {
+    if (!existsSync(f)) continue
+    const raw = readFileSync(f, 'utf8')
+    if (!raw.includes('# DEAPTH_CLI_PATH')) continue
+    const lines = raw.split(/\r?\n/); const kept: string[] = []
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].trim() === '# DEAPTH_CLI_PATH') {
+        const next = lines[i + 1] ?? ''
+        if (/\.local\/bin|deapth\/bin/.test(next)) i += 1
+        continue
+      }
+      kept.push(lines[i])
+    }
+    line(`${dry ? 'would clean' : 'clean'} ${f} (DEAPTH_CLI_PATH PATH block)`)
+    if (!dry) writeFileSync(f, kept.join('\n'))
+  }
   if (args.includes('--purge')) {
     if (!args.includes('--yes')) { warn('refusing to delete user data without --yes (use: deapth uninstall --purge --yes)'); return 2 }
     line(`${dry ? 'would remove' : 'remove'} directory ${home} (config, sessions, memory, logs, plugins)`); if (!dry) rmSync(home, { recursive: true, force: true })

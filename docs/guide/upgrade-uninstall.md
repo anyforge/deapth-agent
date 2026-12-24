@@ -62,9 +62,9 @@ Each profile stores its own `config.yaml`, `skills/`, `mcp/`, `plugins/`, `perso
 
 ## Uninstall
 
+- **CLI/TUI/source**: `deapth uninstall --purge --yes` removes the launchers, the global `~/.local/bin/deapth` symlink, the PATH block the installer added to your shell rc, and `~/.deapth` (data included); omit `--purge` to keep your data;
 - **Desktop**: delete the app; on exit it only stops a gateway it spawned itself, leaving reused external gateways untouched;
-- **CLI/TUI/source**: remove the checkout and alias/symlink;
-- **Data (careful)**: `rm -rf ~/.deapth` removes config, secrets, sessions, skills, memory, profiles, workspaces and cron outputs irreversibly — back up first.
+- **Data (careful)**: `deapth uninstall --purge --yes` (or `rm -rf ~/.deapth`) removes config, secrets, sessions, skills, memory, profiles, workspaces and cron outputs irreversibly — back up first.
 
 ## Third-party dependencies & local installation guidance
 
