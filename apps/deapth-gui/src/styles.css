@@ -752,3 +752,12 @@ button.profile:hover,button.profile.active{border-color:rgba(255,184,107,.35);ba
 .wb-restart-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:9px;border:1px solid rgba(232,180,90,.38);background:rgba(232,180,90,.08)}.wb-restart-banner .wb-restart-text{display:flex;flex-direction:column;gap:3px;min-width:0}.wb-restart-banner b{font-size:11.5px;color:var(--warn)}.wb-restart-banner span{font:9.5px/1.4 var(--font-mono);color:var(--text-secondary);overflow-wrap:anywhere}.wb-restart-banner .btn{flex-shrink:0}
 
 .att-chip.paste-chip{border-color:rgba(94,139,255,.32);background:var(--accent-2-soft);color:var(--text-primary)}
+
+/* brand lockup: DEAPTH + gradient AGENT + fading rule */
+.brand{flex-direction:column;align-items:stretch;gap:6px}
+.brand-row{display:flex;align-items:center;gap:8px}
+.brand img{filter:drop-shadow(0 0 9px rgba(94,139,255,.45)) drop-shadow(0 0 14px rgba(139,123,246,.28))}
+.brand-name{display:flex;align-items:baseline;gap:5px;line-height:1}
+.brand-deapth{font-weight:700;font-size:12.5px;letter-spacing:.1em;color:var(--text-primary)}
+.brand-agent{font-weight:700;font-size:9.5px;letter-spacing:.26em;background:linear-gradient(90deg,var(--accent-2),#8b5cf6 55%,#d96bd6 100%);-webkit-background-clip:text;background-clip:text;color:transparent;transform:translateY(-.5px)}
+.brand-rule{height:1px;border-radius:1px;background:linear-gradient(90deg,rgba(94,139,255,.55),rgba(139,92,246,.25) 55%,transparent)}
