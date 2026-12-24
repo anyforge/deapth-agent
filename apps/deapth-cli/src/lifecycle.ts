@@ -170,6 +170,22 @@ export async function uninstallCommand(args: string[] = []): Promise<number> {
       if (!dry) rmSync(globalLink, { force: true })
     }
   } catch { /* missing or not a symlink */ }
+  if (process.platform === 'win32') {
+    // Windows has no ~/.local/bin symlink: install.ps1 adds %DEAPTH_HOME%\bin to the user PATH.
+    // Remove that entry (via PowerShell's Environment API; no-op when already absent).
+    const binDir = join(home, 'bin')
+    if (dry) line(`would remove ${binDir} from the user PATH`)
+    else {
+      try {
+        const ps = "$b=$env:DEAPTH_UNINSTALL_BIN; $p=[Environment]::GetEnvironmentVariable('Path','User'); if ($p) { $n=($p -split ';' | Where-Object { $_ -and ($_.TrimEnd('\\') -ne $b.TrimEnd('\\')) }) -join ';'; if ($n -ne $p) { [Environment]::SetEnvironmentVariable('Path',$n,'User') } }"
+        const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+          env: { ...process.env, DEAPTH_UNINSTALL_BIN: binDir }, encoding: 'utf8', timeout: 20000,
+        })
+        if (r.status === 0) line(`remove ${binDir} from the user PATH (if present)`)
+        else warn(`could not edit the user PATH — remove ${binDir} from PATH manually`)
+      } catch { warn(`could not edit the user PATH — remove ${binDir} from PATH manually`) }
+    }
+  }
   // Remove the installer's shell PATH block (# DEAPTH_CLI_PATH marker + the PATH line below it).
   const rcFiles = process.env.SHELL?.endsWith('zsh')
     ? [join(homedir(), '.zshrc'), join(homedir(), '.zprofile')]
