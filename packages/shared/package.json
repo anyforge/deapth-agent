@@ -47,6 +47,11 @@
     "./runtime-env": "./lib/runtime-env.js"
   },
   "types": "./lib/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "runtime-env": ["lib/runtime-env.d.ts"]
+    }
+  },
   "scripts": {
     "lint": "oxlint --deny-warnings src/",
     "lint:fix": "oxlint --fix src/",
