@@ -119,7 +119,7 @@ async function acpCommand(args: string[]): Promise<number> {
   }
 }
 
-export const VERSION = '1.0.1'
+export const VERSION = '1.0.2'
 const isInteractiveTTY = (): boolean => Boolean(process.stdin.isTTY && process.stdout.isTTY)
 /** Whether interactive chat args go to the unified TUI: TTY + no explicit --cli + no oneshot/quiet/format/query non-interactive flags. */
 const CLI_ONLY_CHAT_FLAGS = new Set(['-q', '--query', '--query-file', '--oneshot', '-Q', '--quiet', '--format'])

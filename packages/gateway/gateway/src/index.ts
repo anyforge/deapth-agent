@@ -82,7 +82,7 @@ import '@deapth/scope'
 const execAsync = promisify(execCb)
 
 /** Application version (used for the brand-area `Deapth Agent v<version>` display; session format version is separate). */
-const DEAPTH_APP_VERSION = '1.0.1'
+const DEAPTH_APP_VERSION = '1.0.2'
 
 /** Profile home used for TUI admission (canonical path, mirrors the TUI submissionDestination canonicalHome). */
 function canonicalProfileHome(): string {
