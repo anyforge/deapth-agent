@@ -7,11 +7,16 @@ vendor/*/node_modules/
 # Build / package outputs
 dist/
 dist-*/
-lib/
-*.map
 build/
 release/
 out/
+# compiled package lib/ is output, but never ignore source src/lib/ dirs
+apps/*/lib/
+packages/*/lib/
+packages/*/*/lib/
+plugins/*/lib/
+vendor/*/lib/
+*.map
 *.tsbuildinfo
 *.tgz
 *.zip
