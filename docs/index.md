@@ -1,11 +1,11 @@
 ---
 layout: home
 title: Deapth Agent
-titleTemplate: Local-first AI agent runtime
+titleTemplate: Local-first self-improve AI agent
 
 hero:
   name: Deapth Agent
-  text: Local-first AI agent runtime
+  text: Local-first self-improve AI agent
   tagline: The more human craft you put in, the more intelligence you get — an open-source agent kernel for real workflows. One gateway, three interfaces (CLI, TUI, Desktop); models, skills, MCP, plugins, memory and cron are all configurable, extensible and auditable.
   image:
     src: /logo.svg
@@ -67,7 +67,7 @@ That is our tagline: **the more human craft you put in, the more intelligence yo
 
 ## Why Deapth Agent?
 
-Deapth Agent is a **local-first** agent runtime: config, sessions, skills, memory and runtime data stay on your machine (default `~/.deapth`). It is not a thin chat wrapper — it is a complete engineering foundation for agents:
+Deapth Agent is a **local-first, self-improving** agent runtime: config, sessions, skills, memory and runtime data stay on your machine (default `~/.deapth`). It is not a thin chat wrapper — it is a complete engineering foundation for agents:
 
 - **Unified gateway protocol**: `deapth-gateway-v1` JSON-RPC over WebSocket/stdio; Desktop, TUI, CLI and remote clients can share one gateway;
 - **Persisted model capabilities**: detected vision, context window and max output are written to config and actually used by vision tools, compaction and budgets;

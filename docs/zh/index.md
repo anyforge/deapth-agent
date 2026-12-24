@@ -1,11 +1,11 @@
 ---
 layout: home
 title: Deapth Agent
-titleTemplate: 本地优先的 AI 智能体运行时
+titleTemplate: 本地优先的自进化 AI 智能体
 
 hero:
   name: Deapth Agent · 深渊
-  text: 本地优先的 AI 智能体运行时
+  text: 本地优先的自进化 AI 智能体
   tagline: 有多少人工，就有多少智能 —— 面向真实工作流的开源 Agent 内核。一个网关，CLI / TUI / Desktop 三种界面；模型、技能、MCP、插件、记忆、定时任务全部可配置、可扩展、可审计。
   image:
     src: /logo.svg
@@ -67,7 +67,7 @@ features:
 
 ## 为什么选择 Deapth Agent？
 
-Deapth Agent（深渊）是一个**本地优先**的智能体运行时：所有配置、会话、技能、记忆和运行数据都保存在你的机器上（默认 `~/.deapth`）。它不是一个只有聊天框的套壳，而是一套完整的智能体工程底座：
+Deapth Agent（深渊）是一个**本地优先、自进化**的智能体运行时：所有配置、会话、技能、记忆和运行数据都保存在你的机器上（默认 `~/.deapth`）。它不是一个只有聊天框的套壳，而是一套完整的智能体工程底座：
 
 - **网关协议统一**：`deapth-gateway-v1` JSON-RPC over WebSocket / stdio，桌面端、TUI、CLI 以及远程客户端都可以连接同一个网关；
 - **Provider 与模型能力持久化**：检测出的视觉能力、上下文长度、最大输出会写入配置并真实用于视觉工具、上下文压缩与预算控制；

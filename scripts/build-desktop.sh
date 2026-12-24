@@ -142,7 +142,7 @@ EOF
 [Desktop Entry]
 Type=Application
 Name=Deapth
-Comment=Local-first AI agent runtime
+Comment=Local-first self-improve AI agent
 Exec="$BIN" %U
 Icon=$DEST/resources/app.asar.unpacked/icon.png
 Categories=Development;Utility;

@@ -2,7 +2,7 @@
 
 > **The more human craft you put in, the more intelligence you get.** Deapth turns models, skills, tools, rules, memory and workflows into reusable, auditable engineering assets.
 
-Deapth Agent is a local-first AI agent runtime written in TypeScript. It borrows proven product structure from mature agent frameworks (Hermes, DeepSeek Harness, Claude Code, Codex) while keeping its own implementation, interface, protocol and extension mechanism.
+Deapth Agent is a local-first, self-improving AI agent written in TypeScript. It borrows proven product structure from mature agent frameworks (Hermes, DeepSeek Harness, Claude Code, Codex) while keeping its own implementation, interface, protocol and extension mechanism.
 
 ## Design principles
 

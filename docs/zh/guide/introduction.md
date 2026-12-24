@@ -2,7 +2,7 @@
 
 > **有多少人工，就有多少智能。** Deapth 把模型配置、技能、工具、规则、记忆与工作流这些“人工投入”沉淀为可复用、可审计的工程资产。
 
-Deapth Agent（深渊）是一个用 TypeScript 构建的本地优先智能体运行时。它借鉴了成熟 Agent 框架（Hermes、DeepSeek Harness、Claude Code、Codex 等）的通用产品结构，但实现、界面、协议与扩展机制是独立的一套工程。
+Deapth Agent（深渊）是一个用 TypeScript 构建的本地优先、自进化智能体。它借鉴了成熟 Agent 框架（Hermes、DeepSeek Harness、Claude Code、Codex 等）的通用产品结构，但实现、界面、协议与扩展机制是独立的一套工程。
 
 ## 设计理念
 

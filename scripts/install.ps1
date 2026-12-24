@@ -37,7 +37,7 @@ function Banner {
   Write-Host ""
   Write-Host "  +------------------------------------------------------+" -ForegroundColor DarkGray
   Write-Host "  |  DEAPTH  " -NoNewline -ForegroundColor Magenta
-  Write-Host "Local-first AI agent runtime                      |" -ForegroundColor White
+  Write-Host "Local-first self-improve AI agent                 |" -ForegroundColor White
   Write-Host "  |  The more human craft, the more intelligence you get    |" -ForegroundColor DarkGray
   Write-Host "  +------------------------------------------------------+" -ForegroundColor DarkGray
 }

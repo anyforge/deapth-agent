@@ -2,7 +2,7 @@
 
 Read this before editing. Long form: `docs/development/index.md`; user docs: `docs/guide/`.
 
-Deapth is a local-first AI agent runtime: one gateway serves three UIs (CLI, Ink TUI,
+Deapth is a local-first self-improve AI agent: one gateway serves three UIs (CLI, Ink TUI,
 Electron desktop) over a shared JSON-RPC gateway. It is a pnpm workspace TypeScript
 monorepo on the `cordis` kernel, built with `tsdown`.
 

@@ -119,7 +119,7 @@ banner() {
   printf '%s\n' "${C_MAG} ██║  ██║██╔══╝  ██╔══██║██╔═══╝    ██║   ██╔══██║${C_NC}"
   printf '%s\n' "${C_MAG} ██████╔╝███████╗██║  ██║██║        ██║   ██║  ██║${C_NC}"
   printf '%s\n' "${C_MAG} ╚═════╝ ╚══════╝╚═╝  ╚═╝╚═╝        ╚═╝   ╚═╝  ╚═╝${C_NC}"
-  printf '  %s\n' "${C_BOLD}Local-first AI agent runtime${C_NC}"
+  printf '  %s\n' "${C_BOLD}Local-first self-improve AI agent${C_NC}"
   printf '  %s\n\n' "${C_DIM}The more human craft, the more intelligence you get · installer${C_NC}"
 }
 step() {

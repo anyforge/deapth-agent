@@ -14,7 +14,7 @@
   <a href="https://anyforge.github.io/deapth-agent/"><img alt="Docs" src="https://img.shields.io/badge/docs-VitePress-8b7cf6.svg" /></a>
 </p>
 
-Deapth（深渊）是一个基于 TypeScript 与 cordis 内核构建的 **本地优先 AI 智能体运行时**。一个网关驱动三种界面 —— **CLI、TUI、Deapth Desktop（Electron + React）**，共享同一套会话、配置、技能、记忆与插件。所有数据都在你自己的机器上（`~/.deapth`）。
+Deapth（深渊）是一个基于 TypeScript 与 cordis 内核构建的 **本地优先的自进化 AI 智能体**。一个网关驱动三种界面 —— **CLI、TUI、Deapth Desktop（Electron + React）**，共享同一套会话、配置、技能、记忆与插件。所有数据都在你自己的机器上（`~/.deapth`）。
 
 > **宣传语：有多少人工，就有多少智能。**  
 > 智能不是凭空产生的：你为智能体写下的每一份模型配置、技能、工具、规则、记忆和工作流，都会转化成它真实可用的能力。

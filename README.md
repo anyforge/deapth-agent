@@ -14,7 +14,7 @@
   <a href="https://anyforge.github.io/deapth-agent/"><img alt="Docs" src="https://img.shields.io/badge/docs-VitePress-8b7cf6.svg" /></a>
 </p>
 
-Deapth is a **local-first AI agent runtime** built with TypeScript on the cordis kernel. One gateway powers three interfaces — **CLI**, **TUI**, and **Deapth Desktop (Electron + React)** — sharing the same sessions, configuration, skills, memory and plugins. Everything stays on your machine (`~/.deapth`).
+Deapth is a **local-first self-improve AI agent** built with TypeScript on the cordis kernel. One gateway powers three interfaces — **CLI**, **TUI**, and **Deapth Desktop (Electron + React)** — sharing the same sessions, configuration, skills, memory and plugins. Everything stays on your machine (`~/.deapth`).
 
 > **Slogan — 有多少人工，就有多少智能 / The more human craft you put in, the more intelligence you get.**  
 > Deapth treats intelligence as an engineering output: the more explicit models, skills, tools, rules, memory and workflows you author, the more capable and reliable your agent becomes.

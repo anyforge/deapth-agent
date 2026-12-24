@@ -120,7 +120,7 @@ export default defineConfig({
   base,
   srcExclude: ['todo', 'README.md'],
   title: 'Deapth',
-  description: 'The more human craft you put in, the more intelligence you get. Local-first AI agent runtime with CLI, TUI, Desktop, skills, MCP, plugins and cron.',
+  description: 'The more human craft you put in, the more intelligence you get. Local-first self-improve AI agent with CLI, TUI, Desktop, skills, MCP, plugins and cron.',
   cleanUrls: true,
   appearance: 'dark',
   lastUpdated: true,
@@ -131,7 +131,7 @@ export default defineConfig({
     ['link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap' }],
     ['meta', { name: 'theme-color', content: '#03080a' }],
     ['meta', { property: 'og:title', content: 'Deapth' }],
-    ['meta', { property: 'og:description', content: 'The more human craft you put in, the more intelligence you get. Local-first AI agent runtime.' }],
+    ['meta', { property: 'og:description', content: 'The more human craft you put in, the more intelligence you get. Local-first self-improve AI agent.' }],
   ],
   themeConfig: {
     ...sharedTheme,
