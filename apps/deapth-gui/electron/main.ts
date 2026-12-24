@@ -1,8 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, Notification, safeStorage, screen, session, shell, Menu, WebContentsView } from 'electron'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync, writeFile } from 'node:fs'
 import { ensureGatewayGrant as ensureRemoteGrant, currentGrant, type RemoteGatewayInput } from './gateway-host'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 import { ensureGatewayGrant, restartGatewayHost, stopGatewayHost } from './gateway-host'
 import { ensureRuntimePath } from '@deapth/shared/runtime-env'
 
@@ -20,6 +21,44 @@ function decryptTicket(c: SavedConnection): string { try { const buf = Buffer.fr
 let previewView: WebContentsView | null = null
 let previewAttached = false
 const isSafeUrl = (u: string) => { try { const x = new URL(u); return x.protocol === 'http:' || x.protocol === 'https:' } catch { return false } }
+
+// ── self-update helpers (Updates panel; mirrors `deapth update`) ────────────────────────────────
+function deapthHome(): string { return process.env.DEAPTH_HOME || join(homedir(), '.deapth') }
+/** Spawn a detached process and resolve true once it actually started (used for terminal launchers). */
+function spawnDetached(cmd: string, args: string[]): Promise<boolean> {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn(cmd, args, { detached: true, stdio: 'ignore' })
+      let done = false
+      child.once('error', () => { if (!done) { done = true; resolve(false) } })
+      child.once('spawn', () => { if (!done) { done = true; child.unref(); resolve(true) } })
+    } catch { resolve(false) }
+  })
+}
+function sourceRepoDir(): string { return join(deapthHome(), 'app') }
+/** Commits HEAD is behind origin/main in the installed source checkout (best-effort; null when unknown). */
+function sourceBehind(): { behind: number | null; behindError?: string } {
+  const dir = sourceRepoDir()
+  if (!existsSync(join(dir, '.git'))) return { behind: null, behindError: `no git checkout at ${dir}` }
+  const run = (args: string[]) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', timeout: 20000 })
+  const f = run(['fetch', '--quiet', '--prune'])
+  if (f.status !== 0) return { behind: null, behindError: 'git fetch failed (offline?)' }
+  for (const ref of ['@{u}', 'origin/main']) {
+    const r = run(['rev-list', '--count', `HEAD..${ref}`])
+    if (r.status === 0) return { behind: Number(String(r.stdout).trim()) || 0 }
+  }
+  return { behind: null, behindError: 'no upstream branch' }
+}
+/** Shell command that reopens the installed app (from desktop-installed.json); empty when unknown. */
+function relaunchCommand(): string {
+  try {
+    const info = JSON.parse(readFileSync(join(deapthHome(), 'desktop-installed.json'), 'utf8')) as { path?: string; bin?: string }
+    if (process.platform === 'darwin' && info.path) return `open "${info.path}"`
+    if (process.platform === 'win32' && info.bin) return `start "" "${info.bin}"`
+    if (info.bin) return `nohup "${info.bin}" >/dev/null 2>&1 &`
+  } catch { /* no marker */ }
+  return ''
+}
 function ensurePreviewView(): WebContentsView {
   if (previewView && !previewView.webContents.isDestroyed()) return previewView
   previewView = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } })
@@ -234,13 +273,69 @@ app.whenReady().then(() => {
     try {
       const repo = String(repoInput ?? '').trim()
       if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return { ok: false, error: 'enter repository as owner/name' }
-      const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { 'User-Agent': `DeapthDesktop/${app.getVersion()}` } })
-      if (!res.ok) return { ok: false, error: res.status === 404 ? 'no published releases found' : `GitHub API HTTP ${res.status}` }
-      const rel = await res.json() as { tag_name?: string; name?: string; html_url?: string; body?: string; published_at?: string }
-      const latest = String(rel.tag_name ?? rel.name ?? '').replace(/^v/i, '')
+      let latest = '', url = '', notes = '', publishedAt = '', releaseError: string | undefined
+      try {
+        const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { 'User-Agent': `DeapthDesktop/${app.getVersion()}` } })
+        if (res.ok) {
+          const rel = await res.json() as { tag_name?: string; name?: string; html_url?: string; body?: string; published_at?: string }
+          latest = String(rel.tag_name ?? rel.name ?? '').replace(/^v/i, '')
+          url = rel.html_url || ''; notes = String(rel.body || '').slice(0, 2000); publishedAt = rel.published_at || ''
+        } else releaseError = res.status === 404 ? 'no published releases found' : `GitHub API HTTP ${res.status}`
+      } catch { releaseError = 'release check failed (offline?)' }
       const cur = app.getVersion().split('-')[0]
       const cmp = (a: string, b: string) => { const pa = a.split('.').map(n => Number(n) || 0), pb = b.split('.').map(n => Number(n) || 0); for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d } return 0 }
-      return { ok: true, current: app.getVersion(), latest, hasUpdate: Boolean(latest && cmp(latest, cur) > 0), url: rel.html_url || '', notes: String(rel.body || '').slice(0, 2000), publishedAt: rel.published_at || '' }
+      const git = sourceBehind()
+      return { ok: true, current: app.getVersion(), latest, hasUpdate: Boolean(latest && cmp(latest, cur) > 0), url, notes, publishedAt, releaseError, behind: git.behind, behindError: git.behindError }
+    } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) } }
+  })
+  // Run `deapth update` in a visible terminal, then quit — the generated script reopens Deapth Desktop when done.
+  ipcMain.handle('deapth:run-update', async () => {
+    try {
+      const home = deapthHome()
+      const dir = sourceRepoDir()
+      if (!existsSync(join(dir, '.git'))) return { ok: false, error: `no git checkout at ${dir}` }
+      const launcher = join(home, 'bin', process.platform === 'win32' ? 'deapth.cmd' : 'deapth')
+      if (!existsSync(launcher)) return { ok: false, error: `deapth launcher not found at ${launcher}` }
+      const reopen = relaunchCommand()
+      const temp = app.getPath('temp')
+      let scriptPath: string
+      let spawned = false
+      if (process.platform === 'win32') {
+        scriptPath = join(temp, 'deapth-update.cmd')
+        const lines = ['@echo off', 'title Deapth update', `call "${launcher}" update`, 'if errorlevel 1 (', '  echo.', '  echo deapth update failed.', '  pause', '  exit /b 1', ')', ...(reopen ? ['echo.', 'echo Reopening Deapth Desktop...', reopen] : []), 'exit /b 0']
+        writeFileSync(scriptPath, lines.join('\r\n') + '\r\n', 'utf8')
+        const r = spawnSync('cmd.exe', ['/c', 'start', '', 'cmd.exe', '/c', scriptPath])
+        spawned = r.status === 0
+      } else {
+        scriptPath = join(temp, 'deapth-update.sh')
+        const lines = [
+          '#!/bin/sh',
+          'echo "Deapth update — rebuilding CLI / TUI / runtime and Deapth Desktop, then reopening it."',
+          'echo',
+          `"${launcher}" update`,
+          'status=$?',
+          'echo',
+          'if [ "$status" -eq 0 ]; then',
+          '  echo "✓ Deapth updated — reopening Deapth Desktop…"',
+          ...(reopen ? [`  ${reopen}`] : []),
+          'else',
+          `  echo "✗ deapth update failed (exit $status). Fix the error above, then reopen: deapth-desktop"`,
+          'fi',
+        ]
+        writeFileSync(scriptPath, lines.join('\n') + '\n', { encoding: 'utf8', mode: 0o755 })
+        if (process.platform === 'darwin') {
+          const r = spawnSync('osascript', ['-e', `tell application "Terminal" to do script "sh '${scriptPath}'"`, '-e', 'tell application "Terminal" to activate'])
+          spawned = r.status === 0
+        } else {
+          for (const [cmd, args] of [['x-terminal-emulator', ['-e', 'sh', scriptPath]], ['gnome-terminal', ['--', 'sh', scriptPath]], ['konsole', ['-e', 'sh', scriptPath]], ['xterm', ['-e', 'sh', scriptPath]]] as Array<[string, string[]]>) {
+            if (await spawnDetached(cmd, args)) { spawned = true; break }
+          }
+        }
+      }
+      if (!spawned) return { ok: false, error: 'could not open a terminal window' }
+      // Quit so the update can replace the running app; before-quit stops the owned gateway.
+      setTimeout(() => { try { app.quit() } catch { /* ignore */ } }, 900)
+      return { ok: true }
     } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) } }
   })
   ipcMain.handle('deapth:perf-selftest', () => process.env.DEAPTH_PERF_SELFTEST === '1')

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('deapthDesktop', {
   getUiPluginEntry: (key: string) => ipcRenderer.invoke('deapth:ui-plugin-entry', key),
   notify: (input: { title?: string; body?: string }) => ipcRenderer.invoke('deapth:notify', input),
   checkUpdates: (repo: string) => ipcRenderer.invoke('deapth:check-updates', repo),
+  runUpdate: () => ipcRenderer.invoke('deapth:run-update'),
   perfSelfTest: () => ipcRenderer.invoke('deapth:perf-selftest'),
   appMetrics: () => ipcRenderer.invoke('deapth:app-metrics'),
   saveFile: (input: { defaultName?: string; content: string; filters?: Array<{ name: string; extensions: string[] }> }) => ipcRenderer.invoke('deapth:save-file', input),

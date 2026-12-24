@@ -23,6 +23,15 @@ deapth install --desktop  # (re)build & install Deapth Desktop locally
 
 When `~/.deapth/desktop-installed.json` exists (written by `scripts/build-desktop.sh` / `build-desktop.ps1`), `deapth update` automatically rebuilds and reinstalls the local Desktop app so the app and gateway stay on the same version. Use `deapth update --no-desktop` to skip this. If a managed cua-driver is installed and not skipped (`runtime/cua-driver-preference.json`), `deapth update` also refreshes it to the pinned version; manage it via `deapth computer-use install --upgrade | status | doctor | permissions status | grant`.
 
+## Desktop Updates panel
+
+Workbench → **About & Diagnostics → Updates → Check updates** reports two independent things:
+
+- the latest GitHub Release compared with the desktop version (plus a link to the release page);
+- how many commits the installed source checkout (`~/.deapth/app`) is behind `origin/main` (`git fetch` + `rev-list`).
+
+When either indicates something newer, an **Update now** button appears: it asks for confirmation, opens a terminal window running `deapth update`, quits Deapth Desktop (stopping its gateway), and reopens the app when the rebuild finishes.
+
 ## Updating from source
 
 ```bash

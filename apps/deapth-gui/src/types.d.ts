@@ -16,7 +16,8 @@ interface Window {
     listUiPlugins: () => Promise<{ ok: boolean; error?: string; plugins: Array<{ key: string; id: string; name: string; version?: string; description?: string; permissions?: string[]; contributes?: Record<string, unknown>; hasEntry?: boolean; path?: string }> }>
     getUiPluginEntry: (key: string) => Promise<{ ok: boolean; html?: string; name?: string; error?: string }>
     notify: (input: { title?: string; body?: string }) => Promise<{ ok: boolean; error?: string }>
-    checkUpdates: (repo: string) => Promise<{ ok: boolean; current?: string; latest?: string; hasUpdate?: boolean; url?: string; notes?: string; publishedAt?: string; error?: string }>
+    checkUpdates: (repo: string) => Promise<{ ok: boolean; current?: string; latest?: string; hasUpdate?: boolean; url?: string; notes?: string; publishedAt?: string; releaseError?: string; behind?: number | null; behindError?: string; error?: string }>
+    runUpdate: () => Promise<{ ok: boolean; error?: string }>
     perfSelfTest: () => Promise<boolean>
     appMetrics: () => Promise<{ ok: boolean; metrics?: Array<{ type: string; pid: number; workingSetSizeKB: number }>; error?: string }>
     saveFile: (input: { defaultName?: string; content: string; filters?: Array<{ name: string; extensions: string[] }> }) => Promise<{ ok: boolean; canceled?: boolean; path?: string; error?: string }>

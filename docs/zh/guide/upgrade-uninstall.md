@@ -23,6 +23,15 @@ deapth install --desktop  # 本地重建并安装 Deapth Desktop
 
 当存在 `~/.deapth/desktop-installed.json`（由 `scripts/build-desktop.sh` / `build-desktop.ps1` 写入）时，`deapth update` 会自动重建并重新安装本地 Desktop，保证桌面端与网关版本一致；`deapth update --no-desktop` 可跳过。若已安装托管 cua-driver 且未标记跳过（`runtime/cua-driver-preference.json`），`deapth update` 还会自动刷新到固定版本；可用 `deapth computer-use install --upgrade | status | doctor | permissions status | grant` 管理。镜像源参数同样支持 `--cn` / `--global`，详见 [安装](/zh/guide/installation)。
 
+## 桌面端 Updates 面板
+
+Workbench → **About & Diagnostics → Updates → Check updates** 会同时检查两件事：
+
+- 最新 GitHub Release 与桌面端版本（并给出 Release 链接）；
+- 已安装源码目录（`~/.deapth/app`）落后 `origin/main` 多少个 commit（`git fetch` + `rev-list`）。
+
+任一项有新内容时会出现 **Update now** 按钮：确认后打开终端窗口运行 `deapth update`，桌面端退出（同时停掉它启动的网关），重建完成后自动重新打开桌面端。
+
 ## 从源码更新
 
 ```bash

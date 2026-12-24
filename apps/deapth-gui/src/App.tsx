@@ -490,6 +490,8 @@ export default function App() {
   const [updateRepo, setUpdateRepo] = useState(() => localStorage.getItem('deapth.updateRepo') || 'anyforge/deapth-agent')
   const [updateMsg, setUpdateMsg] = useState('')
   const [updateUrl, setUpdateUrl] = useState('')
+  const [updateInfo, setUpdateInfo] = useState<{ hasUpdate?: boolean; latest?: string; behind?: number | null } | null>(null)
+  const [updateBusy, setUpdateBusy] = useState(false)
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null)
   const tipElRef = useRef<HTMLElement | null>(null)
   useEffect(() => {
@@ -1353,7 +1355,29 @@ export default function App() {
   }, [wbDirty])
   const checkUpdates = async () => {
     const repo = (updateRepo.trim() || 'anyforge/deapth-agent'); localStorage.setItem('deapth.updateRepo', repo); setUpdateMsg('Checking…'); setUpdateUrl('')
-    try { const r = await window.deapthDesktop?.checkUpdates(repo); if (!r?.ok) { setUpdateMsg(r?.error || 'update check failed'); return } setUpdateMsg(r.hasUpdate ? `Update available: ${r.latest} (current ${r.current})` : `You are on the latest version (${r.current}${r.latest ? `; latest release ${r.latest}` : ''})`); setUpdateUrl(r.url || '') } catch (e) { setUpdateMsg(String((e as Error)?.message ?? e)) }
+    try {
+      const r = await window.deapthDesktop?.checkUpdates(repo)
+      if (!r?.ok) { setUpdateMsg(r?.error || 'update check failed'); return }
+      setUpdateInfo({ hasUpdate: !!r.hasUpdate, latest: r.latest, behind: typeof r.behind === 'number' ? r.behind : null })
+      const parts: string[] = []
+      if (r.hasUpdate) parts.push(`Update available: ${r.latest} (current ${r.current})`)
+      else if (r.latest) parts.push(`Desktop is on the latest release (${r.current}; latest release ${r.latest})`)
+      else parts.push(`Release check: ${r.releaseError || 'no published releases found'}`)
+      if (typeof r.behind === 'number') parts.push(r.behind > 0 ? `${r.behind} commit${r.behind === 1 ? '' : 's'} behind origin/main` : 'Source checkout is up to date')
+      else if (r.behindError) parts.push(`Source check: ${r.behindError}`)
+      setUpdateMsg(parts.join(' · '))
+      setUpdateUrl(r.url || '')
+    } catch (e) { setUpdateMsg(String((e as Error)?.message ?? e)) }
+  }
+  const runUpdate = async () => {
+    const ok = window.confirm('This will quit Deapth, run `deapth update` in a terminal window (rebuilds CLI / TUI / runtime and this desktop app), then reopen Deapth automatically.\n\nContinue?')
+    if (!ok) return
+    setUpdateBusy(true)
+    try {
+      const r = await window.deapthDesktop?.runUpdate()
+      if (!r?.ok) { setUpdateMsg(r?.error || 'could not start the update'); setUpdateBusy(false); return }
+      setUpdateMsg('Terminal opened — Deapth will quit and update, then reopen automatically.')
+    } catch (e) { setUpdateMsg(String((e as Error)?.message ?? e)); setUpdateBusy(false) }
   }
   const runDoctor = async () => {
     setDoctorBusy(true); setDoctorOut('')
@@ -2551,8 +2575,8 @@ export default function App() {
               <div className="wb-note">Deapth Desktop shares the same gateway, sessions, skills, memory and config with the CLI/TUI. Default language: English (简体中文 supported). Default theme: Graphite + Deapth Amber #FFB86B.</div>
               <div className="wb-panel">
                 <div className="wb-panel-head"><div><div className="wb-panel-title">Updates</div><div className="wb-panel-desc">Check for a newer version · release feed is built in</div></div></div>
-                <div className="wb-form-foot"><button className="btn primary" onClick={() => void checkUpdates()}>Check updates</button></div>
-                {updateMsg && <div className="wb-note">{updateMsg}</div>}
+                <div className="wb-form-foot" style={{ display: 'flex', gap: 6 }}><button className="btn primary" onClick={() => void checkUpdates()}>Check updates</button>{(updateInfo?.hasUpdate || (updateInfo?.behind ?? 0) > 0) && <button className="btn" disabled={updateBusy} onClick={() => void runUpdate()}>{updateBusy ? 'Starting…' : 'Update now'}</button>}</div>
+                {updateMsg && <div className="wb-note">{updateMsg}{updateUrl && <> · <a href={updateUrl} onClick={e => { e.preventDefault(); void window.deapthDesktop?.openExternal(updateUrl) }}>{updateUrl}</a></>}</div>}
               </div>
               <div className="wb-panel">
                 <div className="wb-panel-head"><div><div className="wb-panel-title">Diagnostics</div><div className="wb-panel-desc">Gateway connection: {conn}{connError ? ` · ${connError}` : ''} · logs: ~/.deapth/logs · doctor runs deapth-cli doctor --json</div></div><div style={{ display: 'flex', gap: 5 }}><button className="btn" onClick={() => void copyText(JSON.stringify({ gui: version, gateway_version: gatewayVersion, platform: navigator.platform, connection: conn, gateway_error: connError || 'ok', electron: navigator.userAgent.match(/Electron\/[\d.]+/)?.[0] || '' }, null, 2))}>Copy diagnostics</button><button className="btn" disabled={doctorBusy} onClick={() => void runDoctor()}>{doctorBusy ? 'Running…' : 'Run doctor'}</button></div></div>
