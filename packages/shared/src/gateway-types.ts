@@ -333,6 +333,10 @@ export interface SessionMostRecentResponse {
   source?: string
   started_at?: number
   title?: string
+  /** Stored event-log size in bytes (0 for a session that has no messages yet). */
+  size_bytes?: number
+  /** True when the most recent session has no stored events (a blank session left by an earlier launch). */
+  empty?: boolean
 }
 
 export interface SessionTitleResponse {

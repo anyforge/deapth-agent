@@ -82,7 +82,7 @@ import '@deapth/scope'
 const execAsync = promisify(execCb)
 
 /** Application version (used for the brand-area `Deapth Agent v<version>` display; session format version is separate). */
-const DEAPTH_APP_VERSION = '1.0.0'
+const DEAPTH_APP_VERSION = '1.0.1'
 
 /** Profile home used for TUI admission (canonical path, mirrors the TUI submissionDestination canonicalHome). */
 function canonicalProfileHome(): string {
@@ -2832,7 +2832,13 @@ export class GatewayService extends Service {
           .slice()
           .sort((a, b) => b.header.createdAt - a.header.createdAt)
           [0]
-        this.respond(req, latest ? { session_id: String(latest.header.id), started_at: latest.header.createdAt } : { session_id: null })
+        this.respond(req, latest
+          ? {
+              session_id: String(latest.header.id),
+              started_at: latest.header.createdAt,
+              ...(typeof latest.sizeBytes === 'number' ? { size_bytes: latest.sizeBytes, empty: latest.sizeBytes === 0 } : {}),
+            }
+          : { session_id: null })
         return
       }
 

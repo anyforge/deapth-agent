@@ -1177,11 +1177,28 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
     getFullConfigOnce()
       .then(cfg => {
         if (!cfg?.config?.display?.tui_auto_resume_recent) {
-          patchUiState({ status: t('gatewayMsg.status.forgingSession') })
-          void newSession()
-          scheduleStartupPrompt()
+          // A TUI launched and closed without sending anything used to leave a blank
+          // session in the shared list (Desktop shows it too). Reuse the trailing empty
+          // session when there is one; otherwise forge a fresh session as before.
+          return rpc<SessionMostRecentResponse>('session.most_recent', {})
+            .then(r => {
+              const target = r?.session_id
 
-          return
+              if (target && r.empty) {
+                patchUiState({ status: t('session.status.resuming') })
+                resumeById(target)
+              } else {
+                patchUiState({ status: t('gatewayMsg.status.forgingSession') })
+                void newSession()
+              }
+
+              scheduleStartupPrompt()
+            })
+            .catch(() => {
+              patchUiState({ status: t('gatewayMsg.status.forgingSession') })
+              void newSession()
+              scheduleStartupPrompt()
+            })
         }
 
         return rpc<SessionMostRecentResponse>('session.most_recent', {}).then(r => {
