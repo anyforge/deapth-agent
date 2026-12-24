@@ -61,10 +61,10 @@ features:
 
 ## Demo
 
-<p>
-  <img src="/demo/tui.gif" alt="Deapth TUI demo" width="49%" />
-  <img src="/demo/gui.gif" alt="Deapth Desktop demo" width="49%" />
-</p>
+<div class="demo-row">
+  <img src="/demo/tui.gif" alt="Deapth TUI demo" />
+  <img src="/demo/gui.gif" alt="Deapth Desktop demo" />
+</div>
 
 Mock-recorded with a local stub model — no real model calls. Left: TUI; right: Deapth Desktop.
 

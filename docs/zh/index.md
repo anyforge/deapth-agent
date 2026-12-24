@@ -61,10 +61,10 @@ features:
 
 ## 演示
 
-<p>
-  <img src="/demo/tui.gif" alt="Deapth TUI 演示" width="49%" />
-  <img src="/demo/gui.gif" alt="Deapth Desktop 演示" width="49%" />
-</p>
+<div class="demo-row">
+  <img src="/demo/tui.gif" alt="Deapth TUI 演示" />
+  <img src="/demo/gui.gif" alt="Deapth Desktop 演示" />
+</div>
 
 用本地 stub 模型 mock 录制，无真实模型调用。左：TUI；右：Deapth Desktop。
 

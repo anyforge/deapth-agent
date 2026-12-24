@@ -760,3 +760,19 @@ html:not(.dark) .VPDocAsideOutline .outline-link:hover {
     linear-gradient(90deg, rgba(91, 140, 255, 0.28), rgba(139, 124, 246, 0.22), rgba(181, 140, 255, 0.10)) border-box !important;
   border-bottom-width: 1px !important;
 }
+
+.demo-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+
+.demo-row img {
+  flex: 1 1 320px;
+  min-width: 0;
+  width: 0;
+  max-width: 100%;
+  border-radius: 10px;
+}
