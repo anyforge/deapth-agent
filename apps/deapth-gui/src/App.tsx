@@ -323,6 +323,7 @@ export default function App() {
   const [cronMsg, setCronMsg] = useState('')
   const [cfgRaw, setCfgRaw] = useState<any>(null)
   const [cfgErr, setCfgErr] = useState('')
+  const [restartNeeded, setRestartNeeded] = useState<{ required: boolean; areas: string[] } | null>(null)
   const [mcpName, setMcpName] = useState('')
   const [mcpKind, setMcpKind] = useState<'stdio' | 'http'>('stdio')
   const [mcpTarget, setMcpTarget] = useState('')
@@ -768,8 +769,9 @@ export default function App() {
   }
 
   const loadFullConfig = async () => { try { const r = await gw.rpc<any>('config.show', {}); setCfgRaw(r?.config && typeof r.config === 'object' ? r.config : {}); setCfgErr('') } catch (e) { setCfgErr(String((e as Error)?.message ?? e)) } }
+  const loadRestartNeeded = async () => { try { const r = await gw.rpc<any>('gateway.restartRequired', {}); setRestartNeeded({ required: !!r?.required, areas: Array.isArray(r?.areas) ? r.areas.map(String) : [] }) } catch { setRestartNeeded(null) } }
   const applyConfigPatch = async (patch: Record<string, any>) => { for (const [path, value] of Object.entries(patch)) { await gw.rpc('config.patch', { path: path.split('.'), value }) }; await loadFullConfig(); setConfigRev(v => v + 1) }
-  useEffect(() => { if (showSettings && conn === 'connected') void loadFullConfig() }, [showSettings, conn, configRev])
+  useEffect(() => { if (showSettings && conn === 'connected') { void loadFullConfig(); void loadRestartNeeded() } }, [showSettings, conn, configRev])
   useEffect(() => { if (showSettings && wbSection === 'mcp' && conn === 'connected') void loadMcp() }, [showSettings, wbSection, conn, configRev, mcpRev])
   const loadMemory = async () => {
     setMemoryErr('')
@@ -1294,6 +1296,7 @@ export default function App() {
       const r = await window.deapthDesktop?.restartGateway()
       if (!r?.ok) { setConnMsg(r?.error || 'gateway restart failed'); return }
       setConnMsg('Local gateway stopped; desktop will spawn a fresh one on reconnect…')
+      setRestartNeeded(null)
       try { gw.close() } catch { /* ignore */ }
     } catch (e) { setConnMsg(String((e as Error)?.message ?? e)) } finally { setGatewayRestarting(false) }
   }
@@ -1869,6 +1872,7 @@ export default function App() {
     </div>
   )
 
+  const RESTART_AREA_LABELS: Record<string, string> = { model: 'model connection params', model_providers: 'model providers', llm: 'LLM timeouts / cooldowns', skills: 'skills startup options', plugins: 'plugins enabled/disabled', terminal: 'terminal' }
   const WB_TITLES: Record<string, string> = { appearance: T('appearance'), models: 'Models & Providers', secrets: 'Secrets & Env', agents: 'Agents & Tools', voice: 'Voice', skills: 'Skills', mcp: 'MCP Servers', plugins: 'Plugins', memory: 'Memory', cron: 'Cron', workspaces: 'Workspaces', profiles: 'Profiles', gateways: 'Gateways', about: 'About & Diagnostics' }
   const launchScreen = !bootedRef.current && conn !== 'connected'
   if (launchScreen) {
@@ -2124,6 +2128,7 @@ export default function App() {
           </aside>
           <section className="wb-content">
             <div className="wb-head" title="Drag to move" onPointerDown={startWbDrag}><h2>{WB_TITLES[wbSection] || 'Workbench'}</h2><button className="icon-btn" onClick={() => setShowSettings(false)}>✕</button></div>
+            {restartNeeded?.required && <div className="wb-restart-banner"><div className="wb-restart-text"><b>Restart required</b><span>Changed: {restartNeeded.areas.map(a => RESTART_AREA_LABELS[a] || a).join(', ')} — read only at gateway startup, restart the gateway to apply.</span></div><button className="btn primary" disabled={gatewayRestarting} onClick={() => void restartLocalGateway()}>{gatewayRestarting ? 'Restarting…' : 'Restart gateway'}</button></div>}
             {cfgErr && <div className="browser-error" style={{ margin: '0 20px' }}>{cfgErr}</div>}
             {wbSection === 'voice' && <div className="wb-card">
               <div className="wb-row"><div><b>Voice (STT / TTS)</b><div className="wb-sub">Local speech CLI or common OpenAI-compatible providers · used by composer mic & voice tools</div></div><div style={{ display: 'flex', gap: 5 }}><button className="btn" onClick={() => void loadVoiceStatus()}>Refresh status</button><button className="btn" onClick={() => setWbSection('secrets' as any)}>Manage secrets →</button></div></div>

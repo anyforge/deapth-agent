@@ -106,7 +106,12 @@ voice:
 
 ## Hot reload vs restart
 
-- Hot-applied: model selection/capabilities, context window, tool concurrency/timeouts, approval timeout/mode, memory options, cron scheduler/timeouts, MCP timeouts/retries, Voice provider settings.
-- Startup-only: `skills.create_dir / auto_load / write_approval / project_discovery`, `plugins.enabled/disabled` — restart the gateway after changes.
+- Hot-applied (saved and effective immediately): approval mode/timeout/cron mode/denial breaker, tool concurrency and timeouts (`tools.*`), agent loop limits and retries/backoff (`agent.max_turns`, `agent.max_iterations`, `llm.max_retries`, `llm.retry_base_delay_ms`, …), delegation limits, memory options, cron scheduler/timeouts, MCP timeouts/retries, skill-market sources, active model name / provider switch, `model.context_length`, `model.vision`, Voice/TTS provider settings.
+- Startup-only — restart the gateway (Desktop: **Gateways → Local gateway → Restart gateway**, or quit and reopen Desktop; CLI: `deapth gateway restart`):
+  - **LLM connection parameters**: `model.base_url / api_key / key_env / models / temperature / top_p / max_tokens / reasoning_effort / reasoning_overrides / default_headers / extra_headers / extra_body / fallback / credential_pool`, any `model_providers.*` change, and `llm.api_timeout_seconds / streaming_idle_timeout_seconds / credential_cooldown_*` — LLM adapters are built once at gateway startup and are not rebuilt on config change.
+  - `skills.create_dir / auto_load / write_approval / project_discovery`, `plugins.enabled/disabled`, `terminal.*`.
+  - Switching the active profile (restart Desktop so the gateway binds to the new profile home).
+- `model.test` / `model.detect` read the config straight from disk, so a provider can be tested before a restart; actual chats use the adapters built at startup.
+- When a restart-only setting differs from what the running gateway booted with, the Desktop Workbench shows a **Restart required** banner with a **Restart gateway** button (`gateway.restartRequired`).
 
 Validation: `deapth config show`, `deapth config validate`, `deapth config path`.

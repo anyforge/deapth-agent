@@ -597,6 +597,12 @@ export class GatewayService extends Service {
     string,
     { qids: string[]; sessionId: string; generation: number; questions: Array<Record<string, unknown>>; answers: Record<string, string>; resolve: (reply: { answers?: Record<string, unknown>; outcome: string }) => void }
   >()
+  /**
+   * Fingerprints of config read only at boot (LLM adapter params, startup-only sections),
+   * captured in the constructor. Used by `gateway.restartRequired` to tell clients that a
+   * changed setting needs a gateway restart to take effect.
+   */
+  private restartBaseline: Record<string, string> = {}
 
   constructor(ctx: Context, _config: Record<string, unknown> = {}) {
     // Align with Hermes: cua-driver upstream telemetry defaults OFF unless computer_use.cua_telemetry is true
@@ -608,6 +614,7 @@ export class GatewayService extends Service {
       }
     } catch { /* best effort */ }
     super(ctx, 'gateway')
+    try { this.restartBaseline = this.restartRelevantConfig() } catch { /* config not readable yet */ }
     this.loadSideTasks()
     this.loadPromptQueues()
     this.loadOrphanedApprovals()
@@ -812,6 +819,42 @@ export class GatewayService extends Service {
       doc.setIn(path as never, values as never)
       writeConfigAtomicSync(file, String(doc))
     })
+  }
+
+  /**
+   * Config areas that are only read once at gateway boot and therefore need a restart to
+   * take effect: LLM adapter parameters (base_url / api_key / key_env / sampling / headers /
+   * timeouts / cooldowns, provider list), the startup-only skills + plugins keys and terminal.
+   * Hot-applied fields (provider/model name, vision, context_length, model_capabilities) are
+   * excluded so switching models does not raise a false "restart required".
+   * Returns a fingerprint per area; values are compared in memory and never sent to clients.
+   */
+  private restartRelevantConfig(): Record<string, string> {
+    const cfg = this.readFullConfig() as Record<string, any>
+    const model = { ...(cfg.model ?? {}) } as Record<string, any>
+    delete model.provider; delete model.model; delete model.vision; delete model.context_length; delete model.model_capabilities
+    const llm = (cfg.llm ?? {}) as Record<string, any>
+    const sk = (cfg.skills ?? {}) as Record<string, any>
+    const pl = (cfg.plugins ?? {}) as Record<string, any>
+    const parts: Record<string, unknown> = {
+      model,
+      model_providers: cfg.model_providers ?? {},
+      llm: {
+        api_timeout_seconds: llm.api_timeout_seconds,
+        streaming_idle_timeout_seconds: llm.streaming_idle_timeout_seconds,
+        idle_timeout_seconds: llm.idle_timeout_seconds,
+        credential_cooldown_401_seconds: llm.credential_cooldown_401_seconds,
+        credential_cooldown_429_seconds: llm.credential_cooldown_429_seconds,
+        credential_cooldown_default_seconds: llm.credential_cooldown_default_seconds,
+        credential_cooldown_sole_seconds: llm.credential_cooldown_sole_seconds,
+      },
+      skills: { create_dir: sk.create_dir, auto_load: sk.auto_load, write_approval: sk.write_approval, project_discovery: sk.project_discovery },
+      plugins: { enabled: pl.enabled, disabled: pl.disabled },
+      terminal: cfg.terminal ?? {},
+    }
+    const out: Record<string, string> = {}
+    for (const [k, v] of Object.entries(parts)) out[k] = JSON.stringify(v ?? null)
+    return out
   }
 
   /** Hot-apply config at runtime: provider/model/reasoning/approval mode (called after config.set/setup.status). */
@@ -4726,6 +4769,14 @@ export class GatewayService extends Service {
         return
       }
 
+      case 'gateway.restartRequired': {
+        try {
+          const now = this.restartRelevantConfig()
+          const areas = Object.keys(now).filter((k) => (this.restartBaseline[k] ?? '') !== now[k])
+          this.respond(req, { required: areas.length > 0, areas })
+        } catch (e) { this.respondError(req, -32603, `gateway.restartRequired failed: ${String((e as Error)?.message ?? e)}`) }
+        return
+      }
       case 'config.patch': {
         try {
           const rawPath = params.path

@@ -106,8 +106,13 @@ voice:
 
 ## 模型、Secrets 与热更新
 
-- 大多数设置保存即热应用：模型选择/能力、上下文窗口、工具并发/超时、审批超时/模式、记忆选项、Cron 调度/超时、MCP 超时/重试、Voice provider 等；
-- `skills.create_dir / auto_load / write_approval / project_discovery` 与 `plugins.enabled/disabled` 属于启动期配置，修改后重启网关生效；
+- 保存即热应用（无需重启）：审批模式/超时/cron 模式/拒绝熔断、工具并发与超时（`tools.*`）、Agent 循环上限与重试退避（`agent.max_turns`、`agent.max_iterations`、`llm.max_retries`、`llm.retry_base_delay_ms` …）、委派限制、记忆选项、Cron 调度/超时、MCP 超时/重试、技能市场源、当前模型名 / provider 切换、`model.context_length`、`model.vision`、Voice/TTS provider 设置；
+- 需要重启网关（桌面端：**Gateways → Local gateway → Restart gateway**，或退出重开桌面端；CLI：`deapth gateway restart`）：
+  - **LLM 连接参数**：`model.base_url / api_key / key_env / models / temperature / top_p / max_tokens / reasoning_effort / reasoning_overrides / default_headers / extra_headers / extra_body / fallback / credential_pool`，任意 `model_providers.*` 改动，以及 `llm.api_timeout_seconds / streaming_idle_timeout_seconds / credential_cooldown_*` —— LLM adapter 只在网关启动时构建，改配置不会重建；
+  - `skills.create_dir / auto_load / write_approval / project_discovery`、`plugins.enabled/disabled`、`terminal.*`；
+  - 切换当前 Profile（重启桌面端让网关绑定到新 Profile 的 home）。
+- `model.test` / `model.detect` 每次直接读现盘配置，所以 provider 可以先测试再重启；真正对话用的是启动时构建的 adapter。
+- 当"仅启动期生效"的配置与网关启动时不一致，桌面端 Workbench 会出现 **Restart required** 提示条并带 **Restart gateway** 按钮（`gateway.restartRequired`）。
 - 修改配置后如连接的是远程网关，需要确保修改的是目标网关对应的 profile。
 
 ## 配置校验
