@@ -4,7 +4,7 @@ import type { SessionInfo } from '@deapth/shared/gateway-types'
 import { useEffect, useState } from 'react'
 import unicodeSpinners from 'unicode-animations'
 
-import { artWidth, hero, HERO_WIDTH, logo, LOGO_WIDTH } from '../banner.js'
+import { artWidth, displayWidth, hero, HERO_WIDTH, logo, LOGO_WIDTH } from '../banner.js'
 import { useT } from '../i18n/useT.js'
 import { flat } from '../lib/text.js'
 import type { Theme } from '../theme.js'
@@ -527,7 +527,8 @@ export function SessionPanel({ info: infoProp, loading = false, maxWidth, sid, t
 
   const boxW = gridCols + 6
   const label = ` ${t.brand.name}${info.version ? ` v${info.version}` : ''}${sid ? ` · local ${sid}` : ''} `
-  const padTotal = Math.max(0, boxW - 2 - label.length)
+  // Use terminal display width (CJK = 2 columns) so a wide/custom brand name never pushes the rule out of the box.
+  const padTotal = Math.max(0, boxW - 2 - displayWidth(label))
   const leftPad = Math.floor(padTotal / 2)
   const topLine = `┏${'━'.repeat(leftPad)}${label}${'━'.repeat(padTotal - leftPad)}┓`
   const bottomLine = `┗${'━'.repeat(Math.max(0, boxW - 2))}┛`
