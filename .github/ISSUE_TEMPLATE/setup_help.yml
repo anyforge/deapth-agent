@@ -1,0 +1,105 @@
+name: "🔧 Setup / Installation Help"
+description: Having trouble installing or configuring Deapth? Ask here.
+title: "[Setup]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Sorry you're having trouble! Please fill out the details below so we can help.
+
+        **Quick checks first:**
+        - Run `deapth doctor` (or `deapth doctor --json`) and paste the output in the Diagnostics section below
+        - In the desktop app: Workbench → **About & Diagnostics** → **Copy diagnostics** / **Run doctor**
+        - Try `deapth update` to get the latest version
+        - Check the [documentation](https://anyforge.github.io/deapth-agent/) and the [README troubleshooting section](https://github.com/AnyForge/deapth-agent/blob/main/README.md)
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What's Going Wrong?
+      description: Describe what you're trying to do and where it fails.
+      placeholder: |
+        I ran the install script with --include-desktop, but when I open the desktop app I get...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps Taken
+      description: What did you do? Include the exact commands you ran.
+      placeholder: |
+        1. Ran the install script: `curl -fsSL ... | sh -s -- --include-desktop --cn`
+        2. Ran `deapth setup` and chose DeepSeek
+        3. Ran `deapth` and got error...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: Installation Method
+      options:
+        - Install script (macOS / Linux, curl | sh)
+        - PowerShell installer (Windows)
+        - Manual clone + pnpm install/build
+        - Local desktop build (scripts/build-desktop.sh / .ps1)
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating System
+      placeholder: macOS 15.2 / Ubuntu 24.04 / Windows 11
+    validations:
+      required: true
+
+  - type: input
+    id: node-version
+    attributes:
+      label: Node Version
+      description: Output of `node --version` (or `~/.deapth/runtime/node/bin/node --version`)
+      placeholder: "v26.12.1"
+
+  - type: input
+    id: deapth-version
+    attributes:
+      label: Deapth Version
+      description: Output of `deapth version` (if install got that far)
+      placeholder: "1.0.0"
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        Run `deapth doctor --json` from your terminal and paste the output here
+        (or click **Copy diagnostics** in Desktop → About & Diagnostics).
+        It contains versions and health checks only — never paste API keys or secrets.
+      placeholder: |
+        $ deapth doctor --json
+        { ... }
+      render: shell
+
+  - type: textarea
+    id: error-output
+    attributes:
+      label: Full Error Output
+      description: Paste the complete error message or traceback. This will be auto-formatted.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What I've Already Tried
+      description: List any fixes or workarounds you've already attempted.
+      placeholder: |
+        - Ran `deapth update`
+        - Re-ran the installer
+        - Checked that DEEPSEEK_API_KEY is set in ~/.deapth/.env
+        - Checked `deapth gateway status` and `~/.deapth/logs/`

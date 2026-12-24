@@ -45,6 +45,7 @@ First release of Deapth — a local-first AI agent runtime.
 - Cron scheduler with catch-up, grace windows and one-shot jobs.
 - User plugins (clone/install, enable/disable), i18n (en/zh), and a bilingual VitePress docs site.
 - Full-text search built for Chinese and English equally (FTS5 + jieba).
+- GitHub issue templates (bug report, feature request, setup help) and issue-chooser links.
 
 ### Changed
 

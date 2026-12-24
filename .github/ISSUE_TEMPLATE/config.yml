@@ -1,0 +1,14 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 🔒 Report a security vulnerability
+    url: https://github.com/AnyForge/deapth-agent/security/advisories/new
+    about: Report vulnerabilities privately — never in a public issue.
+  - name: 📖 Documentation
+    url: https://anyforge.github.io/deapth-agent/
+    about: Guides, configuration and reference — check the docs before opening an issue.
+  - name: 🧭 README
+    url: https://github.com/AnyForge/deapth-agent/blob/main/README.md
+    about: Overview, installation and quick start.
+  - name: 🤝 Agent guidelines (AGENTS.md)
+    url: https://github.com/AnyForge/deapth-agent/blob/main/AGENTS.md
+    about: Development contract and repository conventions — read this before submitting a PR.

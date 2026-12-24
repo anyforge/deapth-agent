@@ -1,0 +1,161 @@
+name: "🐛 Bug Report"
+description: Report a bug — something that's broken, crashes, or behaves incorrectly.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please fill out the sections below so we can reproduce and fix it quickly.
+
+        **Before submitting**, please:
+        - [ ] Search [existing issues](https://github.com/AnyForge/deapth-agent/issues) to avoid duplicates
+        - [ ] Update to the latest version (`deapth update`; add `--cn` for mirrors) and confirm the bug still exists
+        - [ ] Collect diagnostics (see the Diagnostics section below)
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: A clear description of what's broken. Include error messages, tracebacks, or screenshots if relevant.
+      placeholder: |
+        What happened? What did you expect to happen instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal steps to trigger the bug. The more specific, the faster we can fix it.
+      placeholder: |
+        1. Run `deapth` (or open Deapth Desktop)
+        2. Send the message "..."
+        3. Agent calls tool X
+        4. Error appears: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What should have happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual Behavior
+      description: What actually happened? Include full error output if available.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      description: Which part of Deapth is affected?
+      multiple: true
+      options:
+        - CLI (interactive chat)
+        - TUI (Ink interface)
+        - Desktop app (Electron + React)
+        - Gateway (WebSocket / stdio JSON-RPC)
+        - Model providers (OpenAI-compatible endpoints, failover, credentials)
+        - Tools (terminal, files, browser, computer-use, code execution, MCP)
+        - Skills / Plugins
+        - Memory / Sessions / Compaction
+        - Cron
+        - Configuration (config.yaml, .env, deapth setup)
+        - Setup / Upgrade / Updater
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Interface
+      description: Where do you see the problem?
+      options:
+        - CLI
+        - TUI
+        - Desktop app
+        - Remote gateway
+        - Multiple / not sure
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        Desktop: Workbench → **About & Diagnostics** → **Copy diagnostics**, and **Run doctor**.
+        CLI: run `deapth doctor --json` and paste the output.
+
+        These contain versions, config key names (no values) and connection/health checks — never paste API keys or secrets.
+      placeholder: |
+        $ deapth doctor --json
+        { ... }
+      render: shell
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating System
+      description: e.g. macOS 15.2, Ubuntu 24.04, Windows 11
+      placeholder: macOS 15.2 (arm64)
+    validations:
+      required: true
+
+  - type: input
+    id: node-version
+    attributes:
+      label: Node Version
+      description: Output of `node --version` (or the bundled runtime, `~/.deapth/runtime/node/bin/node --version`)
+      placeholder: "v26.12.1"
+
+  - type: input
+    id: deapth-version
+    attributes:
+      label: Deapth Version
+      description: Output of `deapth version` (for the desktop app, the version shown in About & Diagnostics)
+      placeholder: "1.0.0"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Additional Logs / Traceback (optional)
+      description: |
+        The diagnostics above cover most checks. Use this field for extra error output, tracebacks or screenshots.
+        Logs live under `~/.deapth/logs/` (one file per day).
+      render: shell
+
+  - type: textarea
+    id: root-cause
+    attributes:
+      label: Root Cause Analysis (optional)
+      description: |
+        If you've dug into the code and identified the root cause, share it here.
+        Include file paths, line numbers, and code snippets if possible. This massively speeds up fixes.
+      placeholder: |
+        The bug is in `packages/gateway/gateway/src/extra-rpc.ts` (~line 1305). `api_key: ''` short-circuits
+        the `??` chain so the key_env fallback never runs...
+
+  - type: textarea
+    id: proposed-fix
+    attributes:
+      label: Proposed Fix (optional)
+      description: If you have a fix in mind (or a PR ready), describe it here.
+      placeholder: |
+        Resolve the key with a first-non-empty helper instead of `??`.
+
+  - type: checkboxes
+    id: pr-ready
+    attributes:
+      label: Are you willing to submit a PR for this?
+      options:
+        - label: I'd like to fix this myself and submit a PR
