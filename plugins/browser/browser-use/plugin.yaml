@@ -1,0 +1,8 @@
+name: browser-browser-use
+label: browser browser-use
+kind: backend
+version: 1.0.0
+description: "Official cloud browser provider plugin: browser-use"
+default_enabled: true
+entry: ../lib/providers/browser-use.js
+provides_browser_providers: [browser-use]

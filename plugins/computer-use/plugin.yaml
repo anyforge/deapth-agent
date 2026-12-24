@@ -1,0 +1,32 @@
+name: computer-use
+label: Computer Use (cua-driver MCP)
+kind: backend
+version: 2.0.0
+description: "Official computer-use provider 'cua-driver-mcp': connects to a user-installed Cua Driver executable over MCP (stdio), exposes upstream tools as mcp__cua-driver-mcp__<tool> through the MCP bridge, registers guidance text, and holds the exclusive computerUse provider slot. Default disabled (aligns DSH: no provider enabled until explicitly configured). On macOS default args are [mcp, --direct] to use host permissions without daemon version coupling."
+default_enabled: false
+entry: lib/index.js
+permissions: [computer-use, tools, prompts]
+provides_computer_use_provider: cua-driver-mcp
+provides_tools: [mcp__cua-driver-mcp__]
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    command:
+      type: string
+      default: cua-driver
+    args:
+      type: array
+    toolCallTimeoutMs:
+      type: number
+    reconnect:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        maxRetries:
+          type: number
+        initialDelayMs:
+          type: number
+        maxDelayMs:
+          type: number

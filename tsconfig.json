@@ -1,0 +1,251 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "vendor/cosmokit"
+    },
+    {
+      "path": "vendor/schemastery"
+    },
+    {
+      "path": "vendor/cordis"
+    },
+    {
+      "path": "vendor/loader"
+    },
+    {
+      "path": "vendor/include"
+    },
+    {
+      "path": "vendor/group"
+    },
+    {
+      "path": "vendor/timer"
+    },
+    {
+      "path": "packages/boot/app-boot"
+    },
+    {
+      "path": "packages/core/session"
+    },
+    {
+      "path": "packages/core/session-store"
+    },
+    {
+      "path": "packages/persistence/session-persistence"
+    },
+    {
+      "path": "packages/persistence/session-persistence-jsonl"
+    },
+    {
+      "path": "packages/persistence/session-query"
+    },
+    {
+      "path": "packages/persistence/session-bridge"
+    },
+    {
+      "path": "packages/llm/llm"
+    },
+    {
+      "path": "packages/llm/llm-openai"
+    },
+    {
+      "path": "packages/core/tools"
+    },
+    {
+      "path": "packages/core/i18n"
+    },
+    {
+      "path": "packages/core/redact"
+    },
+    {
+      "path": "packages/core/scope"
+    },
+    {
+      "path": "packages/core/platform"
+    },
+    {
+      "path": "packages/core/agent-loop"
+    },
+    {
+      "path": "packages/core/approval"
+    },
+    {
+      "path": "packages/core/plan"
+    },
+    {
+      "path": "packages/core/memory"
+    },
+    {
+      "path": "packages/core/skills"
+    },
+    {
+      "path": "packages/core/curator"
+    },
+    {
+      "path": "packages/core/compaction"
+    },
+    {
+      "path": "packages/core/slash"
+    },
+    {
+      "path": "packages/core/delegate"
+    },
+    {
+      "path": "packages/core/self-improve"
+    },
+    {
+      "path": "packages/core/system-prompt"
+    },
+    {
+      "path": "packages/core/cron"
+    },
+    {
+      "path": "packages/core/mcp"
+    },
+    {
+      "path": "packages/core/runtime"
+    },
+    {
+      "path": "packages/core/paste"
+    },
+    {
+      "path": "packages/plugins/plugin-loader"
+    },
+    {
+      "path": "packages/tools/builtin-tools"
+    },
+    {
+      "path": "packages/tools/toolsets"
+    },
+    {
+      "path": "packages/execution/sandbox"
+    },
+    {
+      "path": "packages/execution/shell"
+    },
+    {
+      "path": "packages/execution/file"
+    },
+    {
+      "path": "packages/shared"
+    },
+    {
+      "path": "packages/gateway/gateway"
+    },
+    {
+      "path": "packages/client/stdio"
+    },
+    {
+      "path": "apps/deapth-cli"
+    },
+    {
+      "path": "apps/deapth-tui"
+    },
+    {
+      "path": "packages/channels/channel-core"
+    },
+    {
+      "path": "plugins/feishu"
+    },
+    {
+      "path": "plugins/web"
+    },
+    {
+      "path": "plugins/browser"
+    },
+    {
+      "path": "packages/tools/browser-harness"
+    },
+    {
+      "path": "packages/tools/lsp"
+    },
+    {
+      "path": "packages/tools/lsp-stdio"
+    },
+    {
+      "path": "plugins/lsp"
+    },
+    {
+      "path": "plugins/image_gen"
+    },
+    {
+      "path": "plugins/video_gen"
+    },
+    {
+      "path": "plugins/mcp"
+    },
+    {
+      "path": "plugins/mcp-serve"
+    },
+    {
+      "path": "plugins/homeassistant"
+    },
+    {
+      "path": "plugins/agent-importers"
+    },
+    {
+      "path": "plugins/memory-wiki"
+    },
+    {
+      "path": "plugins/plan-default"
+    },
+    {
+      "path": "plugins/cron-local"
+    },
+    {
+      "path": "plugins/model-providers"
+    },
+    {
+      "path": "plugins/memory-local"
+    },
+    {
+      "path": "plugins/delegation-default"
+    },
+    {
+      "path": "plugins/context-default"
+    },
+    {
+      "path": "plugins/terminal-local"
+    },
+    {
+      "path": "plugins/observability-jsonl"
+    },
+    {
+      "path": "plugins/computer-use"
+    },
+    {
+      "path": "packages/core/computer-use"
+    },
+    {
+      "path": "packages/web/web"
+    },
+    {
+      "path": "packages/core/workspace"
+    },
+    {
+      "path": "packages/execution/subprocess"
+    },
+    {
+      "path": "packages/core/completions"
+    },
+    {
+      "path": "packages/core/subagents"
+    },
+    {
+      "path": "packages/workflow/workflow"
+    },
+    {
+      "path": "packages/workflow/workflow-worker-thread"
+    },
+    {
+      "path": "packages/acp/acp"
+    },
+    {
+      "path": "packages/acp/acp-client"
+    },
+    {
+      "path": "packages/acp/acp-server"
+    }
+  ]
+}

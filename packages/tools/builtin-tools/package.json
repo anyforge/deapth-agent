@@ -1,0 +1,44 @@
+{
+  "name": "@deapth/builtin-tools",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deapth/approval": "workspace:~",
+    "@deapth/cordis": "workspace:~",
+    "@deapth/cron": "workspace:~",
+    "@deapth/delegate": "workspace:~",
+    "@deapth/execution-file": "workspace:~",
+    "@deapth/execution-sandbox": "workspace:~",
+    "@deapth/execution-shell": "workspace:~",
+    "@deapth/mcp": "workspace:~",
+    "@deapth/memory": "workspace:~",
+    "@deapth/platform": "workspace:~",
+    "@deapth/scope": "workspace:~",
+    "@deapth/session-query": "workspace:~",
+    "@deapth/shared": "workspace:~",
+    "@deapth/skills": "workspace:~",
+    "@deapth/tools": "workspace:~",
+    "ws": "^8.18.0",
+    "@deapth/redact": "workspace:~",
+    "@deapth/browser-harness": "workspace:~",
+    "@deapth/lsp": "workspace:~",
+    "@deapth/web": "workspace:~",
+    "@deapth/session": "workspace:~",
+    "@deapth/workflow": "workspace:~",
+    "@deapth/subagents": "workspace:~",
+    "@deapth/session-store": "workspace:~",
+    "@deapth/execution-subprocess": "workspace:~"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.12"
+  }
+}

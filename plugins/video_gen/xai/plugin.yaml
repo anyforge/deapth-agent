@@ -1,0 +1,9 @@
+name: video-gen-xai
+label: video_gen xai
+kind: backend
+version: 1.0.0
+description: "Official video generation provider plugin: xai"
+default_enabled: true
+entry: ../lib/xai.js
+requires_env: [XAI_API_KEY]
+provides_video_gen_providers: [xai]

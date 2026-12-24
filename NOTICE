@@ -1,0 +1,21 @@
+Deapth
+Copyright 2026 AnyForge
+
+Deapth is licensed under the Apache License, Version 2.0 (the "License");
+you may not use this project except in compliance with the License.
+You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0.
+
+This product includes or depends on third-party open-source software.
+Those components are licensed under their own licenses, and their notices
+and license files are retained in their respective source directories
+and package distributions. In particular:
+
+- Cordis and related runtime components vendored under `vendor/` are
+  distributed under the MIT License.
+- npm dependencies used by the CLI, TUI, Gateway and Desktop are listed
+  in the corresponding `package.json` / lockfiles and retain their own
+  licenses and attribution notices.
+
+When redistributing Deapth or derivative works, retain this NOTICE file,
+the `LICENSE` file, and any third-party copyright and attribution notices
+included with the distributed source or packages.

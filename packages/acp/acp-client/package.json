@@ -1,0 +1,23 @@
+{
+  "name": "@deapth/acp-client",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deapth/acp": "workspace:~",
+    "@deapth/cordis": "workspace:~",
+    "@deapth/execution-subprocess": "workspace:~",
+    "@deapth/session": "workspace:~",
+    "@deapth/session-store": "workspace:~",
+    "@deapth/subagents": "workspace:~",
+    "@deapth/delegate": "workspace:~"
+  }
+}

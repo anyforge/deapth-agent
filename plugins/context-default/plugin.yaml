@@ -1,0 +1,8 @@
+name: context-default
+label: Context Engine (default policy)
+kind: backend
+version: 1.0.0
+description: "Default context engine policy provider: uses core threshold/protect-last-N decision and core compaction; registers the ctx.compaction seam so plugins can swap strategies. Core keeps builtin compaction fallback when disabled."
+default_enabled: true
+entry: lib/index.js
+provides_context_engines: [default]

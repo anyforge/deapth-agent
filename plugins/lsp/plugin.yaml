@@ -1,0 +1,8 @@
+name: lsp
+label: LSP Code Navigation
+kind: backend
+version: 1.0.0
+description: "Official LSP provider plugin: reads lsp.servers from config.yaml and registers stdio language-server providers for the lsp tool (goToDefinition/findReferences/goToImplementation/hover)."
+default_enabled: true
+entry: lib/index.js
+provides_lsp_providers: true

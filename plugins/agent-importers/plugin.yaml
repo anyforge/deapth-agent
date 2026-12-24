@@ -1,0 +1,8 @@
+name: agent-importers
+label: Agent Importers
+kind: backend
+version: 1.0.0
+description: "Import OpenClaw/Claude Code/Codex CLI/Cursor setups into Deapth: instructions/rules -> memory entries, skills copied, permission allow rules -> approvals.command_allowlist, MCP servers -> ~/.deapth/mcp/servers.json. Previews by default; never imports API keys."
+default_enabled: true
+entry: lib/index.js
+provides_cli_commands: [import-agent]

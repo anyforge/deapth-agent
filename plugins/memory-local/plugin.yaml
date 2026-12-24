@@ -1,0 +1,8 @@
+name: memory-local
+label: Memory (local provider)
+kind: backend
+version: 1.0.0
+description: "Official local memory provider marker/augmentation. Core builtin MEMORY.md/USER.md memory stays in core and always works; select memory.provider: local to activate this provider hooks (additive: prompt block/prefetch/syncTurn/Tools)."
+default_enabled: true
+entry: lib/index.js
+provides_memory_providers: [local]

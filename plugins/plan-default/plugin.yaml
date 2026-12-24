@@ -1,0 +1,8 @@
+name: plan-default
+label: Plan Mode (default policy)
+kind: backend
+version: 1.0.0
+description: "Default Plan mode policy provider: structured planning guidance (read-only research -> markdown plan -> approve -> execute) via api.registerPlanProvider. Core keeps builtin fallback when disabled."
+default_enabled: true
+entry: lib/index.js
+provides_plan_providers: [default-plan]

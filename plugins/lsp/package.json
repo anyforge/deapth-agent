@@ -1,0 +1,13 @@
+{
+  "name": "@deapth/plugin-lsp",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "lib/index.js",
+  "dependencies": {
+    "@deapth/lsp": "workspace:~",
+    "@deapth/lsp-stdio": "workspace:~",
+    "yaml": "^2.9.0"
+  }
+}

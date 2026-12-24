@@ -1,0 +1,42 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../../../vendor/cosmokit"
+    },
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../session"
+    },
+    {
+      "path": "../session-store"
+    },
+    {
+      "path": "../agent-loop"
+    },
+    {
+      "path": "../tools"
+    },
+    {
+      "path": "../../tools/toolsets"
+    },
+    {
+      "path": "../subagents"
+    },
+    {
+      "path": "../completions"
+    },
+    {
+      "path": "../../persistence/session-persistence"
+    }
+  ]
+}

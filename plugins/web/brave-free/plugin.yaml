@@ -1,0 +1,8 @@
+name: web-brave-free
+label: web brave-free
+kind: backend
+version: 1.0.0
+description: "Official web provider plugin: brave-free"
+default_enabled: true
+entry: ../lib/providers/brave-free.js
+provides_web_providers: [brave-free]

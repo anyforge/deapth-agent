@@ -1,0 +1,9 @@
+name: image-gen-openai
+label: image_gen openai
+kind: backend
+version: 1.0.0
+description: "Official image generation provider plugin: openai"
+default_enabled: true
+entry: ../lib/openai.js
+requires_env: [OPENAI_API_KEY]
+provides_image_gen_providers: [openai]

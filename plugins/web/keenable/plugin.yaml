@@ -1,0 +1,8 @@
+name: web-keenable
+label: web keenable
+kind: backend
+version: 1.0.0
+description: "Official web provider plugin: keenable"
+default_enabled: true
+entry: ../lib/providers/keenable.js
+provides_web_providers: [keenable]

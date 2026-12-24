@@ -1,0 +1,21 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../../../vendor/cosmokit" },
+    { "path": "../../../vendor/cordis" },
+    { "path": "../session" },
+    { "path": "../session-store" },
+    { "path": "../tools" },
+    { "path": "../redact" },
+    { "path": "../compaction" },
+    { "path": "../plan" },
+    { "path": "../system-prompt" },
+    { "path": "../self-improve" },
+    { "path": "../../llm/llm" }
+  ]
+}

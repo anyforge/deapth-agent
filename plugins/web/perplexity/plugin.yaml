@@ -1,0 +1,8 @@
+name: web-perplexity
+label: web perplexity
+kind: backend
+version: 1.0.0
+description: "Official web provider plugin: perplexity"
+default_enabled: true
+entry: ../lib/providers/perplexity.js
+provides_web_providers: [perplexity]

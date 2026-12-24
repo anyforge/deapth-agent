@@ -1,0 +1,26 @@
+{
+  "name": "@deapth/acp-server",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deapth/acp": "workspace:~",
+    "@deapth/agent-loop": "workspace:~",
+    "@deapth/approval": "workspace:~",
+    "@deapth/cordis": "workspace:~",
+    "@deapth/session": "workspace:~",
+    "@deapth/session-persistence": "workspace:~",
+    "@deapth/session-store": "workspace:~",
+    "@deapth/paste": "workspace:~",
+    "@deapth/mcp": "workspace:~",
+    "@deapth/scope": "workspace:~"
+  }
+}

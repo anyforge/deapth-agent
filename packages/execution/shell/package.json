@@ -1,0 +1,23 @@
+{
+  "name": "@deapth/execution-shell",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deapth/approval": "workspace:~",
+    "@deapth/cordis": "workspace:~",
+    "@deapth/platform": "workspace:~",
+    "@deapth/tools": "workspace:~",
+    "@deapth/scope": "workspace:~",
+    "@deapth/completions": "workspace:~",
+    "@deapth/execution-subprocess": "workspace:~"
+  }
+}

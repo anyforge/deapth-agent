@@ -1,0 +1,13 @@
+{
+  "generatedAt": "2026-12-24T00:13:19.344Z",
+  "counts": {
+    "todo": 0,
+    "fakeWiring": 0,
+    "emptyCatch": 0,
+    "stub": 0
+  },
+  "todo": [],
+  "fakeWiring": [],
+  "emptyCatch": [],
+  "stub": []
+}

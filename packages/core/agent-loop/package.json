@@ -1,0 +1,26 @@
+{
+  "name": "@deapth/agent-loop",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deapth/compaction": "workspace:~",
+    "@deapth/cordis": "workspace:~",
+    "@deapth/llm": "workspace:~",
+    "@deapth/plan": "workspace:~",
+    "@deapth/redact": "workspace:~",
+    "@deapth/self-improve": "workspace:~",
+    "@deapth/session": "workspace:~",
+    "@deapth/session-store": "workspace:~",
+    "@deapth/system-prompt": "workspace:~",
+    "@deapth/tools": "workspace:~"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@deapth/browser-harness",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "dependencies": {
+    "@deapth/tools": "workspace:~",
+    "@deapth/redact": "workspace:~",
+    "@deapth/approval": "workspace:~",
+    "ws": "^8.18.0",
+    "@deapth/execution-subprocess": "workspace:~"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.0"
+  }
+}

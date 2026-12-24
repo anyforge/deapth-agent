@@ -1,0 +1,165 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../../../vendor/cosmokit"
+    },
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../../vendor/loader"
+    },
+    {
+      "path": "../../../vendor/timer"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../core/session-store"
+    },
+    {
+      "path": "../../core/tools"
+    },
+    {
+      "path": "../../core/redact"
+    },
+    {
+      "path": "../../core/scope"
+    },
+    {
+      "path": "../../core/platform"
+    },
+    {
+      "path": "../../core/agent-loop"
+    },
+    {
+      "path": "../../core/approval"
+    },
+    {
+      "path": "../../core/plan"
+    },
+    {
+      "path": "../../core/memory"
+    },
+    {
+      "path": "../../core/skills"
+    },
+    {
+      "path": "../../core/curator"
+    },
+    {
+      "path": "../../core/compaction"
+    },
+    {
+      "path": "../../core/slash"
+    },
+    {
+      "path": "../../core/delegate"
+    },
+    {
+      "path": "../../core/self-improve"
+    },
+    {
+      "path": "../../core/system-prompt"
+    },
+    {
+      "path": "../../core/mcp"
+    },
+    {
+      "path": "../../core/runtime"
+    },
+    {
+      "path": "../../plugins/plugin-loader"
+    },
+    {
+      "path": "../../tools/builtin-tools"
+    },
+    {
+      "path": "../../tools/toolsets"
+    },
+    {
+      "path": "../../execution/sandbox"
+    },
+    {
+      "path": "../../execution/shell"
+    },
+    {
+      "path": "../../execution/file"
+    },
+    {
+      "path": "../../core/paste"
+    },
+    {
+      "path": "../../gateway/gateway"
+    },
+    {
+      "path": "../../core/i18n"
+    },
+    {
+      "path": "../../llm/llm"
+    },
+    {
+      "path": "../../llm/llm-openai"
+    },
+    {
+      "path": "../../persistence/session-persistence"
+    },
+    {
+      "path": "../../persistence/session-persistence-jsonl"
+    },
+    {
+      "path": "../../persistence/session-query"
+    },
+    {
+      "path": "../../persistence/session-bridge"
+    },
+    {
+      "path": "../../channels/channel-core"
+    },
+    {
+      "path": "../../core/computer-use"
+    },
+    {
+      "path": "../../web/web"
+    },
+    {
+      "path": "../../core/workspace"
+    },
+    {
+      "path": "../../execution/subprocess"
+    },
+    {
+      "path": "../../core/completions"
+    },
+    {
+      "path": "../../core/subagents"
+    },
+    {
+      "path": "../../workflow/workflow"
+    },
+    {
+      "path": "../../workflow/workflow-worker-thread"
+    },
+    {
+      "path": "../../acp/acp"
+    },
+    {
+      "path": "../../acp/acp-client"
+    },
+    {
+      "path": "../../acp/acp-server"
+    },
+    {
+      "path": "../../shared"
+    }
+  ]
+}

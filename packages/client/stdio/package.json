@@ -1,0 +1,22 @@
+{
+  "name": "@deapth/stdio",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deapth/agent-loop": "workspace:~",
+    "@deapth/app-boot": "workspace:~",
+    "@deapth/session": "workspace:~",
+    "@deapth/session-store": "workspace:~",
+    "@deapth/slash": "workspace:~",
+    "@deapth/tools": "workspace:~"
+  }
+}

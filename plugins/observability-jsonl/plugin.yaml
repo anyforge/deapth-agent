@@ -1,0 +1,8 @@
+name: observability-jsonl
+label: Observability (local JSONL)
+kind: backend
+version: 1.0.0
+description: "Local observability sink: appends sanitized gateway events (turn/llm/tool/approval/...) to ~/.deapth/logs/observability.jsonl. Optional via env DEAPTH_OBS_SINK=jsonl (default enabled local sink, failures never break core)."
+default_enabled: true
+entry: lib/index.js
+provides_observability_sinks: [jsonl]

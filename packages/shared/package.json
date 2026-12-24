@@ -1,0 +1,63 @@
+{
+  "name": "@deapth/shared",
+  "private": true,
+  "engines": {
+    "npm": "npm is refused here: run pnpm install --frozen-lockfile at the repository root"
+  },
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./lib/index.js",
+    "./ansi": "./lib/ansi.js",
+    "./billing": "./lib/billing-types.js",
+    "./billing-policy": "./lib/billing-policy.js",
+    "./charge-settlement": "./lib/charge-settlement.js",
+    "./circular-buffer": "./lib/circular-buffer.js",
+    "./color": "./lib/color.js",
+    "./format": "./lib/format.js",
+    "./fuzzy": "./lib/fuzzy.js",
+    "./gateway-canonical": "./lib/gateway-canonical.js",
+    "./gateway-client": "./lib/node/gateway-client.js",
+    "./gateway-events": "./lib/gateway-events.js",
+    "./gateway-text": "./lib/gateway-text.js",
+    "./gateway-types": "./lib/gateway-types.js",
+    "./i18n": "./lib/i18n.js",
+    "./interpolation": "./lib/interpolation.js",
+    "./json-rpc-channel": "./lib/json-rpc-channel.js",
+    "./model-search-text": "./lib/model-search-text.js",
+    "./plan-usage": "./lib/plan-usage.js",
+    "./portal-shell-flag": "./lib/portal-shell-flag.js",
+    "./profile-id": "./lib/profile-id.js",
+    "./prompt-history": "./lib/node/prompt-history.js",
+    "./provider-names": "./lib/provider-names.js",
+    "./reasoning-effort": "./lib/reasoning-effort.js",
+    "./reconnect-backoff": "./lib/reconnect-backoff.js",
+    "./skin": "./lib/skin.js",
+    "./slash": "./lib/slash.js",
+    "./slash-input": "./lib/slash-input.js",
+    "./slash-score": "./lib/slash-score.js",
+    "./theme-presets": "./lib/theme-presets.js",
+    "./theme-config": "./lib/theme-config.js",
+    "./usage-tick": "./lib/usage-tick.js",
+    "./tool-icons": "./lib/tool-icons.js",
+    "./file-lock": "./lib/file-lock.js",
+    "./logging": "./lib/logging.js",
+    "./tool-result-view": "./lib/tool-result-view.js",
+    "./computer-use": "./lib/computer-use.js",
+    "./runtime-env": "./lib/runtime-env.js"
+  },
+  "types": "./lib/index.d.ts",
+  "scripts": {
+    "lint": "oxlint --deny-warnings src/",
+    "lint:fix": "oxlint --fix src/",
+    "fix": "pnpm run lint:fix",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "check": "pnpm run typecheck && pnpm run test && pnpm run lint",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

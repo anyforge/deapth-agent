@@ -1,0 +1,9 @@
+name: model-provider-openrouter
+label: OpenRouter (model provider)
+kind: backend
+version: 1.0.0
+description: "OpenRouter model provider (OpenAI-compatible endpoint https://openrouter.ai/api/v1); requires OPENROUTER_API_KEY."
+default_enabled: true
+entry: ../lib/openrouter.js
+requires_env: [OPENROUTER_API_KEY]
+provides_model_providers: [openrouter]

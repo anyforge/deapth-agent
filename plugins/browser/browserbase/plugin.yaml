@@ -1,0 +1,8 @@
+name: browser-browserbase
+label: browser browserbase
+kind: backend
+version: 1.0.0
+description: "Official cloud browser provider plugin: browserbase"
+default_enabled: true
+entry: ../lib/providers/browserbase.js
+provides_browser_providers: [browserbase]

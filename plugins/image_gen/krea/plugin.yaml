@@ -1,0 +1,9 @@
+name: image-gen-krea
+label: image_gen krea
+kind: backend
+version: 1.0.0
+description: "Official image generation provider plugin: krea"
+default_enabled: true
+entry: ../lib/krea.js
+requires_env: [KREA_API_KEY]
+provides_image_gen_providers: [krea]

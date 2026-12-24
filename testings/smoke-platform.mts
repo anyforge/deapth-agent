@@ -1,0 +1,56 @@
+// Smoke test: @deapth/platform detection + execute-sandbox subprocess isolated execution
+import { platform, msysToWindowsPath, windowsToMsysPath, bashSafePath, expandUser, toLf, toPlatformEol } from '../packages/core/platform/src/index.ts'
+import { runCode } from '../packages/execution/sandbox/src/index.ts'
+
+console.log('=== platform 探测 ===')
+console.log('os           =', platform.os)
+console.log('isWindows    =', platform.isWindows)
+console.log('isMacos      =', platform.isMacos)
+console.log('isLinux      =', platform.isLinux)
+console.log('isWsl        =', platform.isWsl)
+console.log('isTermux     =', platform.isTermux)
+console.log('isContainer  =', platform.isContainer)
+console.log('home         =', platform.home)
+console.log('nodePath     =', platform.nodePath)
+console.log('pathSep      =', JSON.stringify(platform.pathSep))
+console.log('pathDelimiter=', JSON.stringify(platform.pathDelimiter))
+console.log('eol          =', JSON.stringify(platform.eol))
+console.log('shell        =', platform.shell)
+console.log('shellName    =', platform.shellName)
+console.log('shellIsLogin =', platform.shellIsLogin)
+console.log('sigTerm      =', platform.sigTerm)
+console.log('sigKill      =', platform.sigKill)
+console.log('expandUser   =', expandUser('~/foo/bar'))
+console.log('toLf         =', JSON.stringify(toLf('a\r\nb\rc')))
+console.log('toPlatformEol=', JSON.stringify(toPlatformEol('a\nb')))
+console.log('msysToWin    =', JSON.stringify(msysToWindowsPath('/c/Users/x')))
+console.log('winToMsys    =', JSON.stringify(windowsToMsysPath('C:\\Users\\x')))
+console.log('bashSafePath =', JSON.stringify(bashSafePath('C:\\Users\\x\\foo')))
+
+console.log('\n=== 沙箱：正常执行 ===')
+const r1 = await runCode("console.log('hello-from-sandbox platform=' + process.platform); console.log('cwd=' + process.cwd()); console.log(1+2)")
+console.log('status=', r1.status, 'exit_code=', r1.exit_code, 'duration=', r1.duration_seconds)
+console.log('output=', JSON.stringify(r1.output))
+
+console.log('\n=== 沙箱：TS 类型剥离 ===')
+const r2 = await runCode("type User = { name: string }; const u: User = { name: 'deapth' }; console.log('typed:' + u.name)")
+console.log('status=', r2.status, 'output=', JSON.stringify(r2.output))
+
+console.log('\n=== 沙箱：stderr + 非零退出 ===')
+const r3 = await runCode("console.error('boom'); process.exit(3)")
+console.log('status=', r3.status, 'exit_code=', r3.exit_code, 'error=', r3.error)
+console.log('output=', JSON.stringify(r3.output))
+
+console.log('\n=== 沙箱：超时强杀（1s 死循环）===')
+const r4 = await runCode("while(true){}", { timeout: 1 })
+console.log('status=', r4.status, 'exit_code=', r4.exit_code, 'error=', r4.error)
+console.log('output=', JSON.stringify(r4.output))
+
+console.log('\n=== 沙箱：大输出截断（>50KB）===')
+const r5 = await runCode("for(let i=0;i<100000;i++) console.log('line-'+i+' xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')")
+console.log('status=', r5.status, 'stdout_truncated=', r5.stdout_truncated, 'stdout_bytes_total=', r5.stdout_bytes_total)
+console.log('output_len=', r5.output.length, 'tail=', JSON.stringify(r5.output.slice(-120)))
+
+console.log('\n=== 沙箱：strict 模式隔离 cwd ===')
+const r6 = await runCode("console.log(process.cwd())", { mode: 'strict' })
+console.log('status=', r6.status, 'cwd=', JSON.stringify(r6.output.trim()), '(应含 deapth-exec- 临时目录)')

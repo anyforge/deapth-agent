@@ -1,0 +1,16 @@
+name: feishu
+label: Feishu / Lark
+kind: channel
+version: 1.0.0
+description: >
+  Official Feishu/Lark channel plugin for Deapth Agent. Connects via the official lark SDK
+  (WebSocket or webhook), relays messages to Deapth sessions, supports approval/clarify cards,
+  comment events, meeting invites, multi-account, and feishu_doc_read / feishu_drive_* tools.
+default_enabled: true
+provides_tools:
+  - feishu_doc_read
+  - feishu_drive_list_comments
+  - feishu_drive_list_comment_replies
+  - feishu_drive_reply_comment
+  - feishu_drive_add_comment
+entry: lib/index.js

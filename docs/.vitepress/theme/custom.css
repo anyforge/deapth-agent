@@ -1,0 +1,762 @@
+:root {
+  --vp-c-bg: #03080a;
+  --vp-c-bg-alt: #060b0d;
+  --vp-c-bg-elv: #080d0f;
+  --vp-c-bg-soft: #0b1114;
+  --vp-c-text-1: #fcfcfe;
+  --vp-c-text-2: #9fa1a3;
+  --vp-c-text-3: #6b6e71;
+  --vp-c-divider: rgba(252, 252, 254, 0.08);
+  --vp-c-gutter: rgba(252, 252, 254, 0.08);
+  --vp-c-brand-1: #a5b4fc;
+  --vp-c-brand-2: #8b7cf6;
+  --vp-c-brand-3: #c4b5fd;
+  --vp-c-brand-soft: rgba(139, 124, 246, 0.12);
+  --vp-c-default-soft: rgba(252, 252, 254, 0.04);
+  --vp-c-tip-1: #a5b4fc;
+  --vp-c-tip-soft: rgba(139, 124, 246, 0.09);
+  --vp-c-warning-1: #ffd166;
+  --vp-c-danger-1: #ff5d73;
+  --vp-c-success-1: #a5b4fc;
+  --vp-font-family-base: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --vp-font-family-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --vp-home-hero-name-color: #fcfcfe;
+  --vp-home-hero-name-background: none;
+  --vp-home-hero-image-background-image: none;
+  --vp-home-hero-image-filter: none;
+  color-scheme: dark;
+}
+
+html:not(.dark) {
+  --vp-c-bg: #fafafa;
+  --vp-c-bg-alt: #f3f4f4;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-bg-soft: #f0f1f1;
+  --vp-c-text-1: #06090a;
+  --vp-c-text-2: #545a5e;
+  --vp-c-text-3: #7a8084;
+  --vp-c-divider: rgba(6, 9, 10, 0.10);
+  --vp-c-gutter: rgba(6, 9, 10, 0.08);
+  --vp-c-brand-1: #4338ca;
+  --vp-c-brand-2: #3730a3;
+  --vp-c-brand-3: #5b54d6;
+  --vp-c-brand-soft: rgba(67, 56, 202, 0.10);
+  --vp-c-default-soft: rgba(6, 9, 10, 0.05);
+  --vp-home-hero-name-color: #06090a;
+  color-scheme: light;
+}
+
+body {
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  background: var(--vp-c-bg);
+}
+
+::selection {
+  background: #a5b4fc;
+  color: #03080a;
+}
+
+/* ── Home canvas ─────────────────────────────────────── */
+.VPHome {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(880px 440px at 50% -10%, rgba(139, 124, 246, 0.055), transparent 66%),
+    radial-gradient(700px 360px at 88% 16%, rgba(252, 252, 254, 0.03), transparent 72%);
+}
+
+html:not(.dark) .VPHome {
+  background:
+    radial-gradient(880px 440px at 50% -10%, rgba(67, 56, 202, 0.10), transparent 66%),
+    radial-gradient(700px 360px at 88% 16%, rgba(6, 9, 10, 0.03), transparent 72%);
+}
+
+.VPHome::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(252, 252, 254, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(252, 252, 254, 0.022) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: radial-gradient(62% 46% at 50% 6%, black, transparent 75%);
+}
+
+html:not(.dark) .VPHome::before {
+  background-image:
+    linear-gradient(rgba(6, 9, 10, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(6, 9, 10, 0.045) 1px, transparent 1px);
+}
+
+.VPHome .container {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Hero ────────────────────────────────────────────── */
+.VPHero {
+  padding-top: 86px !important;
+  padding-bottom: 44px !important;
+}
+
+.VPHero .name {
+  font-family: var(--vp-font-family-base);
+  font-size: clamp(46px, 6vw, 74px) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.05em !important;
+  line-height: 0.98 !important;
+  color: #fcfcfe !important;
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+
+html:not(.dark) .VPHero .name {
+  color: #06090a !important;
+}
+
+.VPHero .text {
+  font-family: var(--vp-font-family-base);
+  font-size: clamp(24px, 3vw, 38px) !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.035em !important;
+  line-height: 1.15 !important;
+  color: #fcfcfe !important;
+  background: linear-gradient(90deg, #fcfcfe 0%, #dbe3ff 54%, #b39dff 100%);
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+html:not(.dark) .VPHero .text {
+  background: linear-gradient(90deg, #06090a 0%, #1e1b4b 56%, #5b4bd6 100%);
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+.VPHero .tagline {
+  max-width: 680px;
+  margin-top: 20px !important;
+  font-size: 15.5px !important;
+  font-weight: 400;
+  line-height: 1.75 !important;
+  color: #9fa1a3 !important;
+}
+
+html:not(.dark) .VPHero .tagline {
+  color: #545a5e !important;
+}
+
+.VPHero .actions {
+  margin-top: 32px !important;
+  gap: 10px;
+}
+
+.VPHero .image-container {
+  opacity: 1;
+}
+
+.VPHero .image-bg {
+  display: none !important;
+}
+
+.VPHero .image-src {
+  max-width: 210px !important;
+  filter: drop-shadow(0 0 46px rgba(139, 124, 246, 0.28));
+}
+
+/* ── Buttons ─────────────────────────────────────────── */
+.VPButton.brand,
+.VPButton.alt {
+  border-radius: 8px !important;
+  height: 42px !important;
+  padding: 0 20px !important;
+  font-family: var(--vp-font-family-base) !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em !important;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.VPButton.brand {
+  background: #a5b4fc !important;
+  border: 1px solid #a5b4fc !important;
+  color: #03080a !important;
+  box-shadow: 0 0 0 0 rgba(139, 124, 246, 0);
+}
+
+.VPButton.brand:hover {
+  background: #b9a5ff !important;
+  border-color: #b9a5ff !important;
+  color: #03080a !important;
+  transform: translateY(-1px);
+}
+
+.VPButton.alt {
+  background: rgba(252, 252, 254, 0.04) !important;
+  border: 1px solid rgba(252, 252, 254, 0.14) !important;
+  color: #fcfcfe !important;
+}
+
+.VPButton.alt:hover {
+  background: rgba(252, 252, 254, 0.08) !important;
+  border-color: rgba(252, 252, 254, 0.26) !important;
+  color: #fcfcfe !important;
+}
+
+html:not(.dark) .VPButton.brand {
+  background: #06090a !important;
+  border-color: #06090a !important;
+  color: #fcfcfe !important;
+}
+
+html:not(.dark) .VPButton.alt {
+  background: #ffffff !important;
+  border-color: rgba(6, 9, 10, 0.14) !important;
+  color: #06090a !important;
+}
+
+/* ── Feature cards ───────────────────────────────────── */
+.VPFeatures {
+  padding-top: 24px !important;
+}
+
+.VPFeature {
+  border: 1px solid rgba(252, 252, 254, 0.08) !important;
+  border-radius: 12px !important;
+  background: #080d0f !important;
+  padding: 22px !important;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+
+html:not(.dark) .VPFeature {
+  background: #ffffff !important;
+  border-color: rgba(6, 9, 10, 0.10) !important;
+}
+
+.VPFeature:hover {
+  border-color: rgba(139, 124, 246, 0.28) !important;
+  background: #0a1114 !important;
+  transform: translateY(-2px);
+}
+
+html:not(.dark) .VPFeature:hover {
+  border-color: rgba(67, 56, 202, 0.38) !important;
+  background: #ffffff !important;
+}
+
+.VPFeature .icon {
+  width: 36px !important;
+  height: 36px !important;
+  font-size: 17px !important;
+  border-radius: 9px;
+  border: 1px solid rgba(139, 124, 246, 0.18);
+  background: rgba(139, 124, 246, 0.07);
+  margin-bottom: 14px !important;
+  filter: grayscale(0.2);
+}
+
+html:not(.dark) .VPFeature .icon {
+  border-color: rgba(67, 56, 202, 0.22);
+  background: rgba(67, 56, 202, 0.10);
+}
+
+.VPFeature .title {
+  font-family: var(--vp-font-family-base) !important;
+  font-size: 15.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em !important;
+  color: #fcfcfe !important;
+}
+
+html:not(.dark) .VPFeature .title {
+  color: #06090a !important;
+}
+
+.VPFeature .details {
+  font-size: 12.5px !important;
+  line-height: 1.7 !important;
+  color: #9fa1a3 !important;
+}
+
+html:not(.dark) .VPFeature .details {
+  color: #545a5e !important;
+}
+
+/* ── Slogan banner ───────────────────────────────────── */
+.slogan-banner {
+  margin: 54px 0 10px;
+  padding: 38px 28px 34px;
+  border: 1px solid rgba(252, 252, 254, 0.08);
+  border-radius: 14px;
+  background:
+    radial-gradient(520px 150px at 50% 0%, rgba(139, 124, 246, 0.07), transparent 72%),
+    #080d0f;
+  text-align: center;
+  position: relative;
+}
+
+html:not(.dark) .slogan-banner {
+  background:
+    radial-gradient(520px 150px at 50% 0%, rgba(67, 56, 202, 0.12), transparent 72%),
+    #ffffff;
+  border-color: rgba(6, 9, 10, 0.10);
+}
+
+.slogan-banner::before {
+  content: "HUMAN CRAFT · MACHINE INTELLIGENCE";
+  display: block;
+  margin-bottom: 16px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: #a5b4fc;
+}
+
+html:not(.dark) .slogan-banner::before {
+  color: #1d2025;
+}
+
+.slogan-banner .slogan-main {
+  font-family: var(--vp-font-family-base);
+  font-size: clamp(25px, 3.2vw, 38px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #fcfcfe;
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+
+html:not(.dark) .slogan-banner .slogan-main {
+  color: #06090a;
+}
+
+.slogan-banner .slogan-sub {
+  margin-top: 10px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: #9fa1a3;
+}
+
+/* ── Content typography ──────────────────────────────── */
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.vp-doc h4 {
+  font-family: var(--vp-font-family-base);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--vp-c-text-1);
+}
+
+.vp-doc h1 {
+  font-size: 36px;
+  line-height: 1.15;
+}
+
+.vp-doc h2 {
+  margin-top: 44px;
+  padding-top: 22px;
+  border-top: 1px solid var(--vp-c-divider);
+  font-size: 26px;
+}
+
+.vp-doc h3 {
+  font-size: 19px;
+}
+
+.vp-doc p,
+.vp-doc li {
+  line-height: 1.78;
+}
+
+.vp-doc a {
+  color: #a5b4fc;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgba(139, 124, 246, 0.35);
+}
+
+.vp-doc a:hover {
+  color: #ffffff;
+  text-decoration-color: currentColor;
+}
+
+html:not(.dark) .vp-doc a {
+  color: #17191d;
+  text-decoration-color: rgba(63, 88, 0, 0.35);
+}
+
+.vp-doc strong {
+  font-weight: 700;
+  color: var(--vp-c-text-1);
+}
+
+.vp-doc code {
+  border-radius: 5px;
+  font-size: 0.86em;
+  background: rgba(252, 252, 254, 0.05);
+  border: 1px solid rgba(252, 252, 254, 0.06);
+  color: #fcfcfe;
+  padding: 2px 5px;
+}
+
+html:not(.dark) .vp-doc code {
+  background: rgba(6, 9, 10, 0.045);
+  border-color: rgba(6, 9, 10, 0.08);
+  color: #06090a;
+}
+
+.vp-doc div[class*='language-'] {
+  border: 1px solid rgba(252, 252, 254, 0.08);
+  border-radius: 10px;
+  background: #080d0f !important;
+}
+
+html:not(.dark) .vp-doc div[class*='language-'] {
+  background: #f4f5f7 !important;
+  border-color: rgba(6, 9, 10, 0.10) !important;
+  color: #1f2328;
+}
+
+html:not(.dark) .vp-doc div[class*='language-'] code {
+  background: transparent !important;
+  border: 0 !important;
+  color: inherit;
+}
+
+html:not(.dark) .vp-doc div[class*='language-'] .line {
+  color: #1f2328;
+}
+
+html:not(.dark) .vp-doc div[class*='language-'] span[style*='--shiki-light'] {
+  color: var(--shiki-light) !important;
+}
+
+html:not(.dark) .vp-doc div[class*='language-'] .copy,
+html:not(.dark) .vp-doc div[class*='language-'] .lang {
+  color: #545a5e !important;
+}
+
+.vp-doc table {
+  display: table;
+  width: 100%;
+  font-size: 13px;
+}
+
+.vp-doc th {
+  font-family: var(--vp-font-family-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--vp-c-text-2);
+  background: transparent;
+}
+
+.vp-doc tr:nth-child(2n) {
+  background: rgba(252, 252, 254, 0.018);
+}
+
+html:not(.dark) .vp-doc tr:nth-child(2n) {
+  background: rgba(6, 9, 10, 0.025);
+}
+
+.vp-doc img {
+  border-radius: 10px;
+}
+
+.vp-doc blockquote {
+  border-left: 2px solid #a5b4fc;
+  background: rgba(139, 124, 246, 0.045);
+  border-radius: 0 8px 8px 0;
+  padding: 2px 0 2px 16px;
+  color: var(--vp-c-text-2);
+}
+
+html:not(.dark) .vp-doc blockquote {
+  border-left-color: #1d2025;
+  background: rgba(23, 25, 29, 0.10);
+}
+
+.vp-doc blockquote p {
+  font-size: 15px;
+}
+
+.vp-doc .custom-block {
+  border-radius: 10px;
+  border-color: rgba(252, 252, 254, 0.09);
+}
+
+.vp-doc .custom-block.tip {
+  border-color: rgba(139, 124, 246, 0.28);
+  background: rgba(139, 124, 246, 0.04);
+}
+
+/* ── Nav / Sidebar / Search ──────────────────────────── */
+.VPNavBar {
+  background: color-mix(in srgb, #03080a 84%, transparent) !important;
+  border-bottom: 1px solid rgba(252, 252, 254, 0.08);
+  backdrop-filter: blur(18px) saturate(130%);
+}
+
+html:not(.dark) .VPNavBar {
+  background: color-mix(in srgb, #fafafa 86%, transparent) !important;
+  border-bottom-color: rgba(6, 9, 10, 0.08);
+}
+
+.VPNavBarTitle .title {
+  font-family: var(--vp-font-family-base);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.VPNavBarMenuLink {
+  font-family: var(--vp-font-family-base);
+  font-size: 12.5px !important;
+  font-weight: 500;
+}
+
+.VPNavBarMenuLink:hover,
+.VPNavBarMenuLink.active {
+  color: #a5b4fc !important;
+}
+
+html:not(.dark) .VPNavBarMenuLink:hover,
+html:not(.dark) .VPNavBarMenuLink.active {
+  color: #17191d !important;
+}
+
+.VPSidebarItem .text {
+  font-size: 13px;
+}
+
+.VPSidebarItem.level-0 > .item > .text {
+  font-family: var(--vp-font-family-mono);
+  font-size: 10px !important;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--vp-c-text-3);
+}
+
+.VPSidebarItem.is-active > .item .link > .text {
+  color: #a5b4fc !important;
+  font-weight: 600;
+}
+
+html:not(.dark) .VPSidebarItem.is-active > .item .link > .text {
+  color: #17191d !important;
+}
+
+.VPLocalSearchBox .shell {
+  border-radius: 8px !important;
+  border: 1px solid rgba(252, 252, 254, 0.10) !important;
+  background: #080d0f !important;
+}
+
+.DocSearch-Button,
+.VPNavBarSearch .DocSearch-Button {
+  border-radius: 8px !important;
+  background: rgba(252, 252, 254, 0.04) !important;
+  border: 1px solid rgba(252, 252, 254, 0.08) !important;
+}
+
+/* ── Footer ──────────────────────────────────────────── */
+.VPFooter {
+  border-top: 1px solid rgba(252, 252, 254, 0.08) !important;
+  background: transparent !important;
+}
+
+.VPFooter .message,
+.VPFooter .copyright {
+  font-family: var(--vp-font-family-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--vp-c-text-3);
+}
+
+/* ── Scrollbar ───────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(252, 252, 254, 0.14);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 124, 246, 0.45);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+@media (min-width: 960px) {
+  .VPDoc .container {
+    max-width: 1180px;
+  }
+  .VPDoc .content {
+    max-width: 860px;
+  }
+}
+
+@media (max-width: 640px) {
+  .slogan-banner .slogan-main { font-size: 23px; }
+  .VPHero { padding-top: 52px !important; }
+}
+
+
+/* ── Blue→Violet edge gradient accents ─────────────── */
+:root {
+  --edge-grad: linear-gradient(135deg, #5b8cff 0%, #8b7cf6 52%, #b58cff 100%);
+  --edge-soft: linear-gradient(135deg, rgba(91, 140, 255, 0.42), rgba(139, 124, 246, 0.26) 48%, rgba(181, 140, 255, 0.44));
+  --edge-glow: 0 0 0 1px rgba(139, 124, 246, 0.16), 0 14px 44px rgba(91, 140, 255, 0.14);
+}
+
+.VPButton.brand {
+  background: linear-gradient(125deg, #4f7dff 0%, #7b7bf7 46%, #b086ff 100%) !important;
+  border: 1px solid transparent !important;
+  color: #ffffff !important;
+  box-shadow: 0 10px 30px rgba(91, 140, 255, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+.VPButton.brand:hover {
+  background: linear-gradient(125deg, #6590ff 0%, #908bff 46%, #c19bff 100%) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+  box-shadow: 0 14px 38px rgba(117, 124, 246, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+html:not(.dark) .VPButton.brand {
+  background: linear-gradient(125deg, #4f6df5 0%, #6d63e8 52%, #8b5cf6 100%) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+html:not(.dark) .VPButton.brand:hover {
+  background: linear-gradient(125deg, #5f7cf8, #7f74f0 52%, #9a6ff8) !important;
+}
+
+.VPButton.alt {
+  border: 1px solid transparent !important;
+  background:
+    linear-gradient(rgba(8, 13, 15, 0.92), rgba(8, 13, 15, 0.92)) padding-box,
+    var(--edge-soft) border-box !important;
+  color: #fcfcfe !important;
+}
+.VPButton.alt:hover {
+  background:
+    linear-gradient(rgba(14, 20, 26, 0.96), rgba(14, 20, 26, 0.96)) padding-box,
+    var(--edge-grad) border-box !important;
+  box-shadow: 0 0 24px rgba(139, 124, 246, 0.16);
+}
+html:not(.dark) .VPButton.alt {
+  background: #ffffff !important;
+  border-color: rgba(6, 9, 10, 0.14) !important;
+  color: #06090a !important;
+}
+
+.VPFeature {
+  border: 1px solid transparent !important;
+  background:
+    linear-gradient(#080d0f, #080d0f) padding-box,
+    var(--edge-soft) border-box !important;
+}
+.VPFeature:hover {
+  border-color: transparent !important;
+  background:
+    linear-gradient(#0a1117, #0a1117) padding-box,
+    var(--edge-grad) border-box !important;
+  box-shadow: var(--edge-glow);
+}
+html:not(.dark) .VPFeature {
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(135deg, rgba(67, 56, 202, 0.20), rgba(139, 124, 246, 0.20)) border-box !important;
+  border-color: transparent !important;
+}
+html:not(.dark) .VPFeature:hover {
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(135deg, rgba(67, 56, 202, 0.55), rgba(139, 124, 246, 0.50)) border-box !important;
+  box-shadow: 0 10px 30px rgba(99, 102, 241, 0.10);
+}
+
+.VPFeature .icon {
+  border-color: transparent !important;
+  background:
+    linear-gradient(#080d0f, #080d0f) padding-box,
+    var(--edge-grad) border-box !important;
+  color: #c7d2fe;
+}
+html:not(.dark) .VPFeature .icon {
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(135deg, #4f6df5, #8b5cf6) border-box !important;
+  color: #4338ca;
+}
+
+.slogan-banner {
+  border: 1px solid transparent !important;
+  background:
+    radial-gradient(560px 170px at 50% 0%, rgba(139, 124, 246, 0.14), transparent 74%),
+    linear-gradient(#080d0f, #080d0f) padding-box,
+    var(--edge-soft) border-box !important;
+  box-shadow: 0 18px 60px rgba(70, 90, 200, 0.10);
+}
+html:not(.dark) .slogan-banner {
+  background:
+    radial-gradient(560px 170px at 50% 0%, rgba(99, 102, 241, 0.12), transparent 74%),
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(135deg, rgba(67, 56, 202, 0.28), rgba(139, 124, 246, 0.28)) border-box !important;
+}
+
+.slogan-banner::before {
+  background: var(--edge-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+html:not(.dark) .slogan-banner::before {
+  background: linear-gradient(135deg, #4338ca, #7c3aed);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.vp-doc blockquote {
+  border-left-color: #8b7cf6;
+  background: linear-gradient(90deg, rgba(91, 140, 255, 0.09), rgba(139, 124, 246, 0.03) 55%, transparent);
+}
+html:not(.dark) .vp-doc blockquote {
+  border-left-color: #4338ca;
+  background: linear-gradient(90deg, rgba(67, 56, 202, 0.08), transparent);
+}
+
+.VPDocAsideOutline .outline-link.active,
+.VPDocAsideOutline .outline-link:hover {
+  color: #b3bfff !important;
+}
+html:not(.dark) .VPDocAsideOutline .outline-link.active,
+html:not(.dark) .VPDocAsideOutline .outline-link:hover {
+  color: #4338ca !important;
+}
+
+.VPNavBar {
+  border-bottom: 1px solid transparent !important;
+  background:
+    linear-gradient(rgba(3, 8, 10, 0.86), rgba(3, 8, 10, 0.86)) padding-box,
+    linear-gradient(90deg, rgba(91, 140, 255, 0.28), rgba(139, 124, 246, 0.22), rgba(181, 140, 255, 0.10)) border-box !important;
+  border-bottom-width: 1px !important;
+}

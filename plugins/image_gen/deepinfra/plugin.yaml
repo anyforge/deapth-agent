@@ -1,0 +1,9 @@
+name: image-gen-deepinfra
+label: image_gen deepinfra
+kind: backend
+version: 1.0.0
+description: "Official image generation provider plugin: deepinfra"
+default_enabled: true
+entry: ../lib/deepinfra.js
+requires_env: [DEEPINFRA_API_KEY]
+provides_image_gen_providers: [deepinfra]

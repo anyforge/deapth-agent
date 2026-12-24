@@ -1,0 +1,11 @@
+packages:
+  - vendor/*
+  - packages/*
+  - packages/*/*
+  - apps/*
+  - plugins/*
+allowBuilds:
+  esbuild: true
+  protobufjs: true
+  unicode-animations: true
+  electron: true

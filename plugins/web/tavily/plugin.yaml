@@ -1,0 +1,8 @@
+name: web-tavily
+label: web tavily
+kind: backend
+version: 1.0.0
+description: "Official web provider plugin: tavily"
+default_enabled: true
+entry: ../lib/providers/tavily.js
+provides_web_providers: [tavily]

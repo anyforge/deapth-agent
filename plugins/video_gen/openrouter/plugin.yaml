@@ -1,0 +1,9 @@
+name: video-gen-openrouter
+label: video_gen openrouter
+kind: backend
+version: 1.0.0
+description: "Official video generation provider plugin: openrouter"
+default_enabled: true
+entry: ../lib/openrouter.js
+requires_env: [OPENROUTER_API_KEY]
+provides_video_gen_providers: [openrouter]

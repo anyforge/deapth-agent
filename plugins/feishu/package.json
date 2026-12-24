@@ -1,0 +1,13 @@
+{
+  "name": "@deapth/plugin-feishu",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "dependencies": {
+    "@larksuiteoapi/node-sdk": "^1.74.0",
+    "yaml": "^2.9.0"
+  }
+}

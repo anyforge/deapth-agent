@@ -1,0 +1,9 @@
+name: video-gen-fal
+label: video_gen fal
+kind: backend
+version: 1.0.0
+description: "Official video generation provider plugin: fal"
+default_enabled: true
+entry: ../lib/fal.js
+requires_env: [FAL_KEY]
+provides_video_gen_providers: [fal]

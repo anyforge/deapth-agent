@@ -1,0 +1,12 @@
+{
+  "name": "@deapth/lsp-stdio",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "dependencies": {
+    "@deapth/lsp": "workspace:~"
+  }
+}

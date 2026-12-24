@@ -1,0 +1,60 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../../shared"
+    },
+    {
+      "path": "../../llm/llm"
+    },
+    {
+      "path": "../../../vendor/cosmokit"
+    },
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../core/session-store"
+    },
+    {
+      "path": "../../persistence/session-persistence"
+    },
+    {
+      "path": "../../core/tools"
+    },
+    {
+      "path": "../../core/agent-loop"
+    },
+    {
+      "path": "../../core/approval"
+    },
+    {
+      "path": "../../core/slash"
+    },
+    {
+      "path": "../../core/skills"
+    },
+    {
+      "path": "../../tools/toolsets"
+    },
+    {
+      "path": "../../tools/builtin-tools"
+    },
+    {
+      "path": "../../core/paste"
+    },
+    {
+      "path": "../../core/scope"
+    }
+  ]
+}

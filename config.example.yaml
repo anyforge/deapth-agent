@@ -1,0 +1,594 @@
+# =============================================================================
+# deapth-agent configuration template (config.yaml) — v2 grouped layout
+#
+# Location: ~/.deapth/config.yaml (DEAPTH_HOME overrides the data dir root)
+# Loaded by: packages/boot/app-boot (loadConfig → normalizeConfigShape → translateConfigToPlugins)
+#
+# On first install this template is copied to ~/.deapth/config.yaml; missing defaults are added by `deapth config migrate`.
+# Top-level order (schema is the single source of truth, see config-schema.ts):
+#   _config_version → model → agent → tools → security → memory → runtime → system_prompt → computer_use
+#
+# Notes:
+#   - Only the model block is required to run a single model; every key below shows its default.
+#   - Change takes effect on restart or /reload (for hot-reloadable keys).
+#   - Legacy v1 flat configs are still read (normalized in memory); run `deapth config migrate` to upgrade.
+#   - Timeouts/retries live under model.timeouts / model.retries; other timeouts live in their tool/service sections.
+#   - Model prompts/tool schemas stay English canonical; UI language is runtime.i18n.locale (default en, zh supported).
+# =============================================================================
+
+# Config schema version (bump on migration)
+_config_version: 2
+
+# =============================================================================
+# MODEL
+# Primary model (single-model ready), providers, fallback, credential pool, timeouts and retries.
+# =============================================================================
+
+# Primary model: provider routing + model name + credential/endpoint.
+model:
+  provider: "default"        # provider name, routing to a registered adapter
+  model: "gpt-4o-mini"       # model name; Hermes-compatible key `default` is a synonym
+  # default: "gpt-4o-mini"   # compatibility alias (synonym of model)
+  base_url: ""               # OpenAI-compatible endpoint (empty = official)
+  api_key: ""                # inline credential (prefer .env + key_env)
+  shared_credentials_from: [] # explicit opt-in: borrow model credentials from other profiles (they must grant credentials.share_with)
+  key_env: "DEAPTH_MODEL_API_KEY" # env var name holding the credential
+  context_length: 200000     # context window size in tokens (compaction threshold scales on it)
+  temperature: 0.7           # sampling temperature (unset = model default)
+  top_p: 0.95                # nucleus sampling top_p (unset = model default)
+  max_tokens: 8192           # max output tokens (unset = model default)
+  reasoning_effort: "medium"  # reasoning effort: off/none|minimal|low|medium|high|xhigh|max; normalized per provider family (DeepSeek→low/high/max; OpenAI reasoning→low..xhigh, non-reasoning ignored; OpenRouter→reasoning.effort; generic endpoints default off, use extra_body)
+  reasoning_overrides: {}     # per-model overrides (any spelling: model name or provider-prefixed, dot/dash interchangeable)
+  default_headers: {}         # extra HTTP headers for OpenAI-compatible requests
+  extra_headers: {}          # alias of default_headers (merged, extra wins)
+  extra_body: {}              # extra JSON body fields merged into every request
+
+  # Timeouts in seconds (0/negative disables)
+  timeouts:
+    api_timeout_seconds: 300             # total request timeout (s)
+    streaming_idle_timeout_seconds: 120  # streaming idle timeout (s): before first token + no new token
+  # Retries & credential cooldowns
+  retries:
+    max_retries: 3                       # max retries per model call
+    retry_base_delay_ms: 2000            # exponential backoff base (ms)
+    retry_max_delay_ms: 60000            # exponential backoff cap (ms)
+    credential_cooldown_401_seconds: 300 # short cooldown on 401 (s)
+    credential_cooldown_429_seconds: 3600 # rate-limit cooldown (s)
+    credential_cooldown_default_seconds: 3600 # default cooldown (s)
+    credential_cooldown_sole_seconds: 60 # sole-credential cooldown (s)
+
+  # Multiple providers (mirrors Hermes `providers`): name → config, one adapter per provider.
+  providers: {}
+    # add name → config inside {} when needed
+    # default:
+    #   base_url: "https://api.openai.com/v1"
+    #   api_key: ""            # inline credential (never hardcode)
+  # credentials:
+  #   share_with: [research]   # profiles allowed to use this profile's model credentials ('*' = all; explicit opt-in only)
+    #   key_env: ""            # env var name (takes precedence over api_key)
+    #   api_keys: []           # credential pool: rotate on failure
+    #   model: "gpt-4o-mini"
+    #   temperature: 0.7       # overrides model.temperature
+    #   top_p: 0.95            # overrides model.top_p
+    #   max_tokens: 8192       # overrides model.max_tokens
+    #   reasoning_effort: "high"   # overrides model.reasoning_effort
+    #   reasoning_overrides: {}    # per-model overrides for this provider
+    #   extra_headers: {}      # endpoint-scoped extra headers
+    #   extra_body: {}         # endpoint-scoped extra body fields
+
+  # Fallback failover: switch to backup providers in order when the primary fails before producing output.
+  fallback:
+    providers: []               # backup provider chain
+    min_switch_reset_seconds: 0 # stay put instead of switching when reset is sooner than this many seconds (0 disables)
+
+  # Credential pool rotation strategies (mirrors Hermes credential_pool_strategies).
+  credential_pool:
+    strategies: {}              # provider → round_robin | fill_first | random | least_used
+    providers: {}               # provider → extra credentials { api_keys: [] }
+
+# =============================================================================
+# AGENT & ORCHESTRATION
+# Agent loop, compaction, planning, self-improvement, slash commands, subagents/ACP/workflow.
+# =============================================================================
+
+# Primary agent loop.
+agent:
+  # Reasoning effort now lives under `model.reasoning_effort` (agent.reasoning_effort is a legacy fallback only).
+  max_turns: 500              # hard cap on model calls per turn (Hermes default unlimited with 500 in its example; deapth defaults to 500; null/0/-1 = unlimited)
+  max_iterations: null        # iteration budget (consumption/refund counter; null = unlimited)
+  api_max_retries: 3          # retry cap per API call (compat key; llm.max_retries wins)
+  enabled_toolsets: ["deapth-cli"]  # enabled toolsets
+  disabled_toolsets: []       # disabled toolsets
+
+  # Context compaction (automatic + /compress manual).
+  compression:
+    enabled: true               # automatic compaction switch
+    threshold: 0.50             # context-window trigger ratio (clamped [0.05, 0.95])
+    target_ratio: 0.20          # tail budget ratio (clamped [0.10, 0.80])
+    protect_last_n: 20          # minimum recent messages kept verbatim
+    tail_mode: "lean"           # lean | legacy
+    max_attempts: 3             # max compaction attempts (clamped [1, 10])
+    checkpoint_required: false  # persist a checkpoint before compaction
+    chars_per_token: 4          # token estimate: ~4 chars per token
+    summary_transcript_chars: 30000  # char cap of the transcript fed to the summarizer
+    summary_fallback_chars: 2000     # fallback truncation chars when summarization fails
+
+  # Slash commands.
+  slash:
+    desc_limit: 60              # char cap for /learn-generated descriptions
+
+  # =============================================================================
+  # TOOLS
+  # Tool system, output budgets, loop guardrails, terminal, sandbox, browser, web and MCP.
+  # =============================================================================
+
+  # Plan mode (approval-gated planning).
+  plan:
+    section: ""                 # guidance injected for plan mode
+
+  # Self-improvement (post-turn background review + lesson graph).
+  self_improve:
+    enabled: true               # background review switch
+    provider: ""                # review LLM provider (empty = primary)
+    model: ""                   # review LLM model (empty = primary)
+    max_lessons_per_review: 3   # max new lessons per review (restraint)
+    max_lessons: 200            # total lesson cap
+    max_transcript_chars: 30000 # transcript char cap fed to the review
+    nudge_interval: 10          # auto review every N user turns (mirrors Hermes memory.nudge_interval; 0=off)
+    creation_nudge_interval: 15 # auto review every N tool iterations (mirrors Hermes skills.creation_nudge_interval; 0=off)
+
+  # Subagents (delegate_task, mirrors Hermes agent/subagents/config.py).
+  delegation:
+    max_iterations: null        # iterations per subagent turn (null/0/-1 = unlimited)
+    max_spawn_depth: 1          # max delegation depth (1=children cannot delegate)
+    max_concurrent_children: 10 # max concurrent subagents (min 1)
+    child_timeout_seconds: 0    # subagent inactivity timeout (<=0 off; floor 30s)
+    inherit_mcp_toolsets: true  # keep parent MCP toolsets when narrowing
+    max_summary_chars: 24000    # subagent summary char cap (0 off)
+    oneshot_max_children: 2     # max subagents spawned per session (0 unlimited)
+    subagent_auto_approve: false # auto-approve dangerous ops for non-interactive subagents
+    auto_resume: false          # auto-resume interrupted subagents (opt-in)
+    auto_resume_deadline_minutes: 360 # auto-resume deadline after first stop (minutes)
+    resumable_ttl_hours: 48     # resumable record TTL (hours)
+    max_resumable: 32           # max resumable records
+    worktree_isolation: false   # per-child git worktree isolation (default off)
+
+  # ACP client subagent providers (external ACP agent CLIs driven over stdio)
+  acp:
+    providers: []              # example:
+    # providers:
+    #   - id: acp
+    #     command: claude       # or codex / opencode etc. supporting --acp
+    #     args: ["--acp"]
+    #     permission: reject    # reject (default, auto-deny permission requests) | allow
+    #     # cwd: /abs/path      # defaults to parent session cwd; must be absolute and enterable
+    #     # fs_read: false      # declare fs/read_text_file capability (limited to cwd)
+    #     # fs_write: false     # declare fs/write_text_file capability (limited to cwd)
+    #     # probe_acp: true     # run `--help` probe when args contain --acp
+    #     # eof_grace_ms: 6000  # wait for cooperative exit after stdin EOF
+    #     # dispose_grace_ms: 3000 # SIGTERM→SIGKILL grace
+    #     # startup_timeout_ms: 15000
+    #     # env: {}             # explicit child env (merged into redacted ambient env)
+
+  # Workflow orchestration (workflow tool + worker_thread engine; ralph off by default)
+  workflow:
+    enabled: true              # workflow tool switch
+    provider: spawn-in-process # subagent provider
+    max_concurrent_agents: 0   # max concurrent agent() calls (0=auto by CPU)
+    max_total_agents: 1000     # total agent() calls per run
+    max_items_per_call: 4096   # items per parallel/pipeline call
+    sync_timeout_ms: 5000      # vm sync-slice timeout
+    dispose_grace_ms: 5000     # cancel/dispose force-kill grace
+    max_result_chars: 50000    # rendered result ceiling
+    ralph_enabled: false       # ralph loop tool (opt-in)
+    ralph_provider: spawn-in-process # Ralph fresh provider (requires outputSchema, no context inheritance)
+    ralph_max_rounds: 256      # ralph round ceiling
+    ralph_max_handoff_chars: 16384 # per-round handoff serialization char cap
+    ralph_max_result_chars: 16384  # ralph tool result char cap
+
+# =============================================================================
+# TOOLS & EXECUTION
+# Tool parallelism/output budgets/loop guardrails, terminal, code execution, browser, web, MCP, paste and attachments.
+# =============================================================================
+
+# Tool execution and availability probing.
+tools:
+  max_parallel: 8             # max parallel tool executions (mirrors Hermes _MAX_TOOL_WORKERS=8)
+  execution_timeout_seconds: 300  # default per-tool execution timeout (s)
+  check_fn_ttl_ms: 30000      # availability-probe cache TTL (ms)
+
+  # Tool output budget (mirrors Hermes tool_output section).
+  output:
+    max_bytes: 50000            # max result bytes (UTF-8; truncated when exceeded)
+    max_lines: 2000             # max result lines
+    max_line_length: 2000       # max chars per line
+    max_result_chars: 100000    # per-tool result char budget (spill to disk when exceeded)
+    spillover_preview_chars: 2000  # preview length kept in context for spilled files
+
+  # Tool loop guardrails (mirrors Hermes tool_loop_guardrails).
+  loop_guardrails:
+    warnings_enabled: true      # inject guardrail warnings
+    hard_stop_enabled: false    # hard stop
+    non_interactive_hard_stop_enabled: true  # hard stop in non-interactive contexts
+    warn_after:
+      exact_failure: 2          # warn after N consecutive same-tool failures
+      same_tool_failure: 3      # same-kind failure warn threshold
+      idempotent_no_progress: 2 # idempotent no-progress warn threshold
+    hard_stop_after:
+      exact_failure: 5          # hard stop after N consecutive failures
+      same_tool_failure: 8      # same-kind failure hard-stop threshold
+      idempotent_no_progress: 5 # idempotent no-progress hard-stop threshold
+    loop_caps:
+      max_web_searches: 50      # max web_search calls per turn
+      max_subagents: 50         # max subagents per turn
+
+  # Terminal / background processes (terminal + process_manage).
+  terminal:
+    cwd: "."                    # default terminal cwd
+    timeout: 180                # default foreground timeout (s)
+    timeout_cap: 600            # foreground timeout cap (s, hard ceiling)
+    env_passthrough: []         # env var names passed through to child processes
+    persistent_shell: true      # persistent shell
+    home_mode: "auto"           # home resolution mode
+    # The four below are still hardcoded as module-level constants in process_manage (code marked TODO)
+    max_output_chars: 200000    # rolling output buffer chars
+    completion_output_chars: 2000  # output tail chars returned on completion
+    max_wait_seconds: 1800      # default max wait seconds for the wait action
+    max_buffer_bytes: 10485760  # foreground command output buffer bytes (10 MiB)
+
+  # execute_code sandbox (mirrors Hermes code_execution section).
+  code_execution:
+    mode: "project"             # project (session cwd) | strict (isolated temp dir)
+    timeout: 300                # script timeout (s)
+    max_stdout_bytes: 50000     # per-stream head+tail truncation budget (50 KB)
+    max_buffer_bytes: 8388608   # raw output buffer hard cap (8 MiB, anti-OOM)
+    max_tool_calls: 50          # PTC: nested tool-call cap per run (default 50)
+    max_parallel_tool_calls: 4  # PTC: read-only nested call concurrency
+    persistent_kernel: true     # persistent session kernel
+    # script_tools: [read_file, write_file, search_files, patch, terminal, web_search, web_fetch]  # PTC script whitelist (default these 7; empty disables; execute_code/delegate_task/clarify/cronjob_manage are permanently banned)
+    kernel_idle_timeout: 1800   # kernel idle timeout (s, for the kernel session layer)
+    max_session_kernels: 4      # max session kernels
+
+  # Browser (CDP endpoint + backend).
+  browser:
+    cdp_url: ""                 # CDP WebSocket endpoint
+    backend: ""                 # browser backend (browser-use / browserbase / playwright)
+    # Auto-launch local browser (mirrors Hermes browser.launcher): without explicit cdp_url/env, the first browser_* call starts Chrome/Chromium
+    auto_launch: true
+    executable_path: ""        # browser executable (auto-detected if empty)
+    user_data_dir: ""          # persistent profile dir (empty = disposable)
+    headed: false              # show the browser window
+    inactivity_timeout: 120    # idle timeout seconds for the launched browser
+    chromium_args: []          # extra Chromium launch flags
+    engine: "chromium"         # local engine: chromium (default) | lightpanda (requires install, no graphics renderer)
+    cloud_provider: ""         # cloud browser: ""/"auto" | local | browser-use | browserbase (auto probes env keys)
+    use_real_profile: false    # consent to real-profile snapshot
+    real_profile_source: ""    # override real-profile source dir
+
+  # Web search/extract backend.
+  web:
+    backend: ""                 # backend (empty = built-in DuckDuckGo)
+    search_backend: ""          # search backend
+    extract_backend: ""         # extract backend
+    extract_char_limit: 15000   # per-page char budget for web_extract
+    cache_enabled: true         # cache switch
+    cache_ttl_minutes: 20       # cache TTL (minutes)
+    request_timeout_seconds: 15 # per-request search timeout (s)
+
+  # MCP (probe/connect timeouts; seconds → ms internally).
+  mcp:
+    discovery_timeout: 10       # tools/list probe timeout (s)
+    connect_timeout: 30         # initialize connect timeout (s)
+
+  # =============================================================================
+  # SECURITY
+  # Output redaction, path scope, approvals and command allowlist.
+  # =============================================================================
+
+  # Long-text paste (over the threshold spills to the workspace's shared artifacts/pastes/ file; composer shows a chip).
+  paste:
+    max_inline_chars: 2000      # inline paste char threshold (default 2000)
+
+  # Attachment staging.
+  attachments:
+    storage: "deapth-home"        # deapth-home | workspace
+
+# =============================================================================
+# SECURITY
+# Redaction, path scope, sandbox, approvals and command allowlist.
+# =============================================================================
+
+# Security: output redaction + path scope.
+security:
+  redact_secrets: true        # redact secrets (credentials never enter context/logs/sessions)
+  path_scope:
+    workspace: ""             # workspace root (empty = process cwd)
+    allow: []                 # extra allowed directories
+
+  sandbox:
+    enabled: true               # platform shell/execute_code sandbox (macOS Seatbelt / Linux bwrap)
+    backend: "auto"             # auto | seatbelt | bwrap | none
+    fail_closed: true           # refuse execution when no runner is available (SANDBOX_UNAVAILABLE), never silently bare-run
+    allow_unsandboxed_if_unavailable: false  # only effective when fail_closed=false
+    network: "inherit"          # inherit | deny (Seatbelt deny network* / bwrap --unshare-net)
+    escalation:
+      enabled: true             # one-time escalation per turn via escalate=true (danger-full-access, this call only)
+
+  # Approvals (mirrors Hermes approvals): dangerous-command detection + gate + YOLO + auto-approve.
+  approvals:
+    mode: "smart"               # manual (always ask) | smart (guardian hook) | off (= yolo)
+    timeout: 300                # approval timeout (s), fail-closed on silence
+    cron_mode: "approve"        # unattended cron disposition: deny | approve (deapth default approve; Hermes default deny)
+    single_query_mode: "deny"   # unattended single-query disposition
+    unattended_mode: "deny"     # unattended platform disposition
+    denial_breaker_threshold: 3 # consecutive denials before hard stop (0 off)
+    deny: []                    # never-bypassable command globs
+    approvers: ["*"]            # approver list (* = anyone)
+    approvers_only: false       # only approvers may answer
+    # Extra trusted rules appended to the smart guardian's system prompt.
+    smart_policy: ""
+    # Guardian auxiliary LLM (empty = main model); timeout/error/empty -> escalate to human.
+    smart_provider: ""
+    smart_model: ""
+    smart_timeout_seconds: 15
+    auto_approve:
+      tools: ["browser_exec"]   # auto-approve by tool name
+      command_patterns: []      # auto-approve by command glob
+    # Permanently allowed dangerous-command globs (the "always" grant also lands here).
+    command_allowlist: []
+
+  # =============================================================================
+  # STORAGE
+  # Database, memory, skills, context engine, attachments, runtime limits and logging.
+  # =============================================================================
+
+# =============================================================================
+# MEMORY & KNOWLEDGE
+# Persistent memory, ontology, skills, context engine and database.
+# =============================================================================
+
+# Persistent memory (MEMORY.md / USER.md).
+memory:
+  memory_enabled: true        # MEMORY.md switch
+  user_profile_enabled: true  # USER.md switch
+  write_approval: false       # gate memory writes (fail-open without a gate)
+  memory_char_limit: 2200     # MEMORY.md char budget
+  user_char_limit: 1375       # USER.md char budget
+  transient:
+    enabled: true             # transient memory extraction switch
+    ttl_days: 7               # transient decay period (days)
+  entry_max_chars: 1000       # max chars per entry (0 = off)
+  archive_enabled: true       # archive dropped entries to memory-archive.jsonl
+  index_doc_max_chars: 2000   # max chars per indexed doc (bounds memory.db growth)
+
+  # Memory v2 (automatic memory layer; default standard: deterministic summary, zero LLM cost; simple falls back fully)
+  # mode three levels: simple=MEMORY/USER/project memory + retrieval, no auto capture; standard=async capture + deterministic summary (zero LLM cost);
+  #            advanced=standard + optional LLM observer/consolidation/reflection. Takes effect immediately, persists across restarts.
+  mode: "standard"              # simple | standard | advanced
+  # Prompt override dir (empty = ~/.deapth/memories/prompts); default sample files are seeded on first run.
+  prompts_dir: ""
+  capture:
+    # async capture on turn end (forced off in simple mode)
+    enabled: true
+    # false (default) = deterministic summary only (request+completed, no LLM calls, no obs/facts, zero cost);
+    # true = LLM observer extracts observations/facts/summary (costs tokens; strict JSON + 1 repair; falls back safely).
+    llm_enabled: false
+    # observer-specific provider/model (empty = agent default)
+    provider: ""
+    model: ""
+    queue:
+      per_session: 128          # max queued turns per session (drops counted)
+      total: 1024               # global in-memory queue max
+      ttl_seconds: 300          # queue item TTL seconds
+    batch:
+      max_tools: 20             # max tool events included per turn
+      max_chars: 12000          # max transcript chars (head/tail clipped)
+      field_max_chars: 4000     # max chars per input message field
+      truth_field_max_chars: 20000  # storage cap; longer text goes to blobs/<sha256> with an explicit ref (no silent loss)
+      max_batches: 2            # max observer batches per turn; overflow full text saved as blob + loss counter
+    private_tags: ["private", "system-reminder", "system_instruction", "persisted-output"]  # tags stripped before capture
+    skip_tools: ["memory", "ontology", "memory_search", "memory_get", "memory_recall", "memory_timeline", "memory_audit"]  # tools excluded from observation
+    budget:
+      per_turn_tokens: 8000     # per-turn token cap (LLM mode only)
+      per_session_tokens: 40000 # per-session token cap
+      daily_tokens: 200000      # daily token cap; exceeding pauses capture
+    timeout_ms: 60000         # per-call LLM timeout ms (fallback on timeout)
+    max_paid_sends_per_batch: 2 # max billable sends per batch (extract + 1 repair)
+    circuit_breaker:
+      failures: 3               # open circuit after N consecutive failures
+      cooldown_seconds: 1800    # circuit cooldown seconds
+  retrieval:
+    top_k: 20                   # default search hits (max 100)
+    candidates: 100             # per-route candidate pool (max 300)
+    rrf_k: 60                   # RRF fusion constant
+    llm_planner: true           # Use LLM query expansion only when capture.llm_enabled=true (falls back to raw query on failure)
+    graph_hop: 1                # ontology graph expansion hops (0=off, 1..3)
+    recency_alpha: 0.2          # recency decay weight (0..1)
+    proof_alpha: 0.1            # proof-count boost (ln scaled)
+    recall_budget_tokens: 1600  # token budget for assembled recall context
+    dedup_turns: 5              # cross-turn dedup cool-down (≈5 min per turn)
+    auto_recall:
+      enabled: true             # auto-inject top relevant memories into system prompt each turn (local, no LLM; off in simple)
+      budget_tokens: 600        # auto-injection token budget
+      max_hits: 3               # max injected items (1..8)
+      min_score: 0.012          # minimum relevance score threshold
+      skip_short_chars: 2       # skip auto-recall for queries shorter than N chars
+      skip_slash: true          # skip slash commands
+  lifecycle:
+    # scheduler fault tolerance:
+    catch_up: true              # catch up one missed slot on startup (once per job per day)
+    catch_up_delay_ms: 5000     # startup catch-up delay ms
+    lock_stale_minutes: 30      # stale lock timeout minutes (also checks pid liveness)
+    lock_retry_seconds: 300     # retry interval when lock is held by another process
+    consolidation:
+      enabled: false            # run daily consolidation
+      schedule: "0 2 * * *"     # daily cron (min hour * * *)
+      llm_enabled: false        # enable LLM conflict effects (requires capture.llm_enabled); default off
+      batch: 8                  # max conflict facet groups per LLM consolidation run (1..24)
+    reflection:
+      enabled: false            # run daily reflection
+      schedule: "0 3 * * *"     # daily reflection cron (min hour * * *)
+    prune:
+      enabled: false            # archive stale/low-importance items daily
+      days_to_keep: 90          # retention days before prune
+
+  ontology:
+    max_entities: 2000          # max entities
+    max_relations: 5000         # max relations
+    max_events: 1000            # max events
+    record_max_chars: 1000      # max chars per record JSON (0 = off)
+    max_log_bytes: 2097152      # max log bytes before forced compaction (2 MiB, 0 = off)
+    event_ttl_days: 365         # event retention days (0 = off)
+    compact_min_lines: 1500     # min log lines before auto-compaction
+    compact_line_factor: 6      # compaction when lines > live objects × factor
+    soft_limit_pct: 80          # warn when quota usage reaches this %
+    archive_keep: 10            # archive logs to keep after compaction rotation (0 = keep all)
+    inference:
+      forward_steps: 8          # forward chaining / transitive closure steps (0 disables; 1..32)
+      backward_steps: 5         # backward graph query max steps (1..32)
+      max_inferred_edges: 2000  # max inferred edges per run (0 = unlimited)
+
+  # Database (SQLite index layer).
+  database:
+    journal_mode: "wal"         # wal | delete (auto-fallback when WAL unsupported)
+
+  # Skills (categorized dirs + loading).
+  skills:
+    create_dir: ""              # dir for new skills (empty = ~/.deapth/skills)
+    auto_load: []               # skills auto-loaded at startup
+    write_approval: false       # gate skill writes
+    ledger: true                # skill ledger
+    project_discovery: true     # project skill discovery
+    market:                     # skill market (remote registry adapters)
+      enabled: true
+      timeout_ms: 15000         # request timeout ms
+      cache_ttl_seconds: 300    # search cache TTL seconds
+      max_results: 20           # default search limit
+      providers:
+        skillhub:  { enabled: true,  base_url: "https://api.skillhub.cn" }   # Tencent SkillHub
+        modelscope: { enabled: true, base_url: "https://modelscope.cn" }      # ModelScope Skills
+        clawhub:   { enabled: true,  base_url: "https://clawhub.ai" }         # ClawHub / OpenClaw
+        qwenpaw:   { enabled: false, base_url: "https://platform.agentscope.io" }
+        skills_sh: { enabled: false, base_url: "https://skills.sh", token_env: "VERCEL_OIDC_TOKEN" }  # needs Vercel OIDC token
+      install:
+        max_package_bytes: 10485760    # max downloaded package bytes
+        max_uncompressed_bytes: 31457280 # max uncompressed bytes
+        max_files: 200                 # max files in package
+
+  # Context engine.
+  context:
+    engine: "compressor"        # context engine selection
+
+# =============================================================================
+# RUNTIME & UI
+# Logging, i18n, theme, display, workspace, cron, plugins and process limits.
+# =============================================================================
+
+# Runtime limits.
+runtime:
+  nofile_soft_limit: 4096     # soft file-descriptor limit
+  malloc_arena_max: 4         # glibc malloc arena cap
+
+  # Logging.
+  logging:
+    level: "INFO"               # log level: ERROR|WARN|INFO|DEBUG|TRACE (DEAPTH_LOG_LEVEL overrides)
+    # File convention: logs/deapth-cli.log / deapth-tui.log / deapth-gateway.log / deapth-acp.log (JSON Lines; audits/metrics separate)
+    dir: ""                     # log directory (empty = ~/.deapth/logs)
+    frequency: "daily"          # rotation frequency: daily | hourly
+    max_size: "10m"             # max file size before rotation
+    retain: 14                  # rotated backups to retain
+    max_size_mb: 5              # legacy alias
+    backup_count: 3             # legacy alias
+
+  # =============================================================================
+  # PLATFORM
+  # Cron and plugins.
+  # =============================================================================
+
+  # Internationalization
+  i18n:
+    locale: "en"              # default en; zh supported for UI/notices/errors; model prompts stay English
+
+  theme:
+    # Mode: auto = detect terminal background (OSC-11 / COLORFGBG / TERM_PROGRAM; override via DEAPTH_TUI_LIGHT / DEAPTH_TUI_THEME)
+    mode: "auto"                # auto | dark | light
+    # UI preset for TUI/CLI chrome, messages, tool rows, status bar and table semantics.
+    preset: "deapth-aurora"       # deapth-aurora (recommended) | tokyo-night | catppuccin
+    # Code-block theme (independent of UI preset): dracula = Classic on dark, Alucard on light.
+    code_theme: "dracula"       # dracula
+    # Custom themes: put <name>.yaml under ~/.deapth/themes/ and set preset: "<name>";
+    # optional `extends` inherits a built-in/user theme; missing dir/bad file/extends falls back to deapth-aurora.
+    # Inline override example (only override fields you need; colors accept #RGB / #RRGGBB):
+    # overrides:
+    #   dark:
+    #     bg: "#0F1117"
+    #     surface: "#161A23"
+    #     border: "#5B6B8F"
+    #     text: "#E8EAF2"
+    #     primary: "#6D7CFF"
+    #     accent: "#8B7CF6"
+    #     ok: "#4CC38A"
+    #     warn: "#E6B566"
+    #     error: "#F07178"
+    #     info: "#6CB6FF"
+    #   light:
+    #     bg: "#FFFFFF"
+    #     text: "#1B2030"
+    #     accent: "#5145CD"
+    #   code:
+    #     dark:
+    #       bg: "#282A36"        # code keys: bg/fg/border/comment/cyan/green/orange/pink/purple/red/yellow
+
+  # =============================================================================
+  # Display (TUI / terminal output).
+  # =============================================================================
+
+  display:
+    show_reasoning: true        # show model reasoning (TUI Thinking section)
+    tui_compact: false          # compact transcript layout
+    inline_diffs: true          # inline diff rendering
+    timestamps: false           # show [HH:MM] timestamps on messages
+    streaming: true             # stream tokens as they arrive
+    tui_status_indicator: kaomoji  # busy indicator style: kaomoji|emoji|unicode|ascii; toggle via /statusbar indicator
+    language: en                # UI language (zh/en)
+
+  workspace:
+    default_mode: "workspace-write"  # read-only | workspace-write | danger-full-access
+    additional_writable_roots: []  # extra writable roots (absolute physical dirs; e.g. shared .git dirs for git worktrees)
+    restrict_reads: false       # false = unrestricted reads (default); true = reads also limited to writable roots
+
+  # Cron scheduler.
+  cron:
+    tick_interval_seconds: 60   # scheduler tick interval (s)
+    catch_up_missed: true       # catch up missed runs
+    script_timeout_seconds: 3600  # no_agent script timeout (s)
+    script_kill_grace_seconds: 5  # grace before SIGKILL after SIGTERM
+    grace_min_seconds: 120      # catch-up grace window floor (s)
+    grace_max_seconds: 7200     # catch-up grace window ceiling (s)
+    oneshot_grace_seconds: 120  # one-shot job expiry grace (s)
+
+  # User plugins.
+  plugins:
+    enabled: []                 # explicitly enabled plugin names
+    disabled: []                # disabled plugin names (override default-on)
+    clone_timeout_seconds: 300  # plugin clone/install timeout (s)
+
+# =============================================================================
+# SYSTEM PROMPT
+# System prompt assembly and context budgets.
+# =============================================================================
+
+# System prompt (three layers: stable identity/instructions/tool list → context project context/workspace snapshot → volatile skills/memory/lessons/runtime)
+system_prompt:
+    workspace_snapshot: true    # inject lightweight git workspace snapshot
+    # Optional char budgets (0 = unlimited): stable_max_chars/context_max_chars/volatile_max_chars/total_max_chars ...
+
+# =============================================================================
+# COMPUTER USE
+# cua-driver (background desktop control): Windows logon autostart (default on-demand) + telemetry.
+# =============================================================================
+
+# Windows only: when true, install/update registers the cua-driver-serve logon Scheduled Task (needs UAC).
+computer_use:
+  autostart: false            # false = on-demand (no Scheduled Task); true = opt-in logon task
+  cua_telemetry: false        # false = disable upstream cua-driver PostHog telemetry

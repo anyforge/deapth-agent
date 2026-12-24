@@ -1,0 +1,37 @@
+{
+  "name": "@deapth/gateway",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deapth/agent-loop": "workspace:~",
+    "@deapth/approval": "workspace:~",
+    "@deapth/builtin-tools": "workspace:~",
+    "@deapth/cordis": "workspace:~",
+    "@deapth/delegate": "workspace:~",
+    "@deapth/execution-shell": "workspace:~",
+    "@deapth/llm": "workspace:~",
+    "@deapth/paste": "workspace:~",
+    "@deapth/session": "workspace:~",
+    "@deapth/session-persistence": "workspace:~",
+    "@deapth/session-store": "workspace:~",
+    "@deapth/shared": "workspace:~",
+    "@deapth/skills": "workspace:~",
+    "@deapth/slash": "workspace:~",
+    "@deapth/tools": "workspace:~",
+    "@deapth/toolsets": "workspace:~",
+    "yaml": "^2.9.0",
+    "@deapth/scope": "workspace:~",
+    "pngjs": "^7.0.0",
+    "@deapth/completions": "workspace:~",
+    "@deapth/execution-subprocess": "workspace:~"
+  }
+}

@@ -1,0 +1,8 @@
+name: browser-firecrawl
+label: browser firecrawl
+kind: backend
+version: 1.0.0
+description: "Official cloud browser provider plugin: firecrawl"
+default_enabled: true
+entry: ../lib/providers/firecrawl.js
+provides_browser_providers: [firecrawl]

@@ -1,0 +1,24 @@
+{
+  "name": "@deapth/channel-core",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deapth/cordis": "workspace:~",
+    "@deapth/agent-loop": "workspace:~",
+    "@deapth/session": "workspace:~",
+    "@deapth/session-store": "workspace:~",
+    "@deapth/session-persistence": "workspace:~",
+    "@deapth/tools": "workspace:~",
+    "@deapth/builtin-tools": "workspace:~",
+    "@deapth/approval": "workspace:~"
+  }
+}

@@ -1,0 +1,9 @@
+name: image-gen-xai
+label: image_gen xai
+kind: backend
+version: 1.0.0
+description: "Official image generation provider plugin: xai"
+default_enabled: true
+entry: ../lib/xai.js
+requires_env: [XAI_API_KEY]
+provides_image_gen_providers: [xai]

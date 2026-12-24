@@ -1,0 +1,84 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../../shared"
+    },
+    {
+      "path": "../../../vendor/cosmokit"
+    },
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../core/tools"
+    },
+    {
+      "path": "../../core/platform"
+    },
+    {
+      "path": "../../core/approval"
+    },
+    {
+      "path": "../../core/memory"
+    },
+    {
+      "path": "../../core/skills"
+    },
+    {
+      "path": "../../core/delegate"
+    },
+    {
+      "path": "../../core/mcp"
+    },
+    {
+      "path": "../../core/scope"
+    },
+    {
+      "path": "../../persistence/session-query"
+    },
+    {
+      "path": "../../execution/sandbox"
+    },
+    {
+      "path": "../../execution/shell"
+    },
+    {
+      "path": "../../execution/file"
+    },
+    {
+      "path": "../../core/cron"
+    },
+    {
+      "path": "../browser-harness"
+    },
+    {
+      "path": "../lsp"
+    },
+    {
+      "path": "../../web/web"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../workflow/workflow"
+    },
+    {
+      "path": "../../core/subagents"
+    },
+    {
+      "path": "../../core/session-store"
+    },
+    {
+      "path": "../../execution/subprocess"
+    }
+  ]
+}

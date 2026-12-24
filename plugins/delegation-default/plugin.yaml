@@ -1,0 +1,8 @@
+name: delegation-default
+label: Delegation (default policy)
+kind: backend
+version: 1.0.0
+description: "Default delegation policy provider: children inherit parent model/credentials/toolsets; optional task normalization hook. Core keeps builtin spawn/list/steer/stop/continue fallback when disabled."
+default_enabled: true
+entry: lib/index.js
+provides_delegation_providers: [default]

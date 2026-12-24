@@ -1,0 +1,20 @@
+{
+  "name": "@deapth/llm-openai",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@ai-sdk/deepseek": "^3.0.98",
+    "@ai-sdk/openai": "^4.0.69",
+    "@deapth/llm": "workspace:~",
+    "ai": "^7.0.105"
+  }
+}

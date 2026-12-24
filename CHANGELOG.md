@@ -1,0 +1,48 @@
+# Changelog
+
+All changes are recorded here. Version `1.x.x`: minor bumps for big changes, patch for small fixes, major stays untouched.
+
+## [1.0.0] - 2026-12-24
+
+First release of Deapth — a local-first AI agent runtime.
+
+### Added
+
+**Core runtime**
+- Local-first agent runtime in TypeScript on a cordis kernel: one gateway drives three UIs (CLI, Ink TUI, Electron + React desktop) over a shared `deapth-gateway-v1` JSON-RPC protocol (WebSocket / stdio).
+- Shared sessions, config, skills, memory and plugins across every UI and across remote clients.
+- Session persistence (JSONL), resume, rollback, compaction, and cross-turn dedup.
+
+**Models & providers**
+- Any OpenAI-compatible endpoint; multi-provider / multi-model with fallback failover and a credential pool (round-robin / fill-first / random / least-used).
+- Auto-detected model capabilities (vision, context window, max output) persisted and actually used by vision tools, compaction and budget control.
+- Per-model reasoning effort, headers, extra body fields and overrides; credential cooldowns on 401/429.
+
+**Agent loop & orchestration**
+- Agent loop with turn/iteration budgets, context compaction (auto + `/compress`), plan mode, and self-improvement with a post-turn lesson graph.
+- Subagents via `delegate_task` (depth, concurrency, timeout, resume, git-worktree isolation).
+- ACP (Agent Client Protocol) client providers for external agent CLIs.
+- Workflow orchestration (parallel/pipeline) on a worker-thread engine, with an opt-in Ralph loop tool.
+
+**Tools & execution**
+- Terminal + background processes, `execute_code` sandbox with a persistent kernel and nested-tool control, browser automation over CDP, web search/extract, MCP (stdio/HTTP/OAuth), paste and attachments.
+- Tool output budgets with disk spillover, loop guardrails (warn/hard-stop thresholds), and platform sandboxes (macOS Seatbelt / Linux bwrap) with fail-closed behavior.
+
+**Knowledge & memory**
+- Persistent MEMORY.md / USER.md with char budgets and approval-gated writes; a layered memory v2 (simple / standard / advanced) with deterministic summaries, optional LLM observation, queue/batch/budget controls and a circuit breaker.
+- Entity ontology (forward/backward inference, event TTL, compaction) and memory retrieval (hybrid RRF, LLM query expansion, auto-recall).
+- Skills with categorized dirs, project discovery, and a skill market (Tencent SkillHub, ModelScope, ClawHub, …).
+
+**Security**
+- Output redaction (credentials never enter context/logs/sessions), path scope with writable roots, and an approval gate with dangerous-command detection, YOLO/off modes, cron/unattended dispositions and a command allowlist.
+
+**UI & DX**
+- Ink TUI and Electron desktop with four themes + accents, streaming, timestamps, diff rendering, and a Voice + multimodal path.
+- Cron scheduler with catch-up, grace windows and one-shot jobs.
+- User plugins (clone/install, enable/disable), i18n (en/zh), and a bilingual VitePress docs site.
+- Full-text search built for Chinese and English equally (FTS5 + jieba).
+
+### Changed
+
+- New brand **Deapth** (English) / **深渊** (Chinese): package scope `@deapth/*`, directories `apps/deapth-*`, config dir `~/.deapth`, CLI command `deapth`.
+- Rewrote all Chinese code comments and config comments into English.

@@ -1,0 +1,11 @@
+name: mcp-rea
+label: REA Reverse Engineering (MCP)
+kind: backend
+version: 1.0.0
+description: "Reverse engineer binaries/apps with REA's MCP server (rea-agents@6.7.0 over npx stdio) + workflow skill. Enable after ensuring Node.js 22.19+ and network access; static JS/archive inspection works out of box, native decompilation needs Ghidra/Hopper/IDA."
+default_enabled: false
+entry: ../lib/rea.js
+requires_env: []
+optional_env: [REA_GHIDRA_STARTUP_TIMEOUT_MS, REA_PWNTOOLS_PYTHON, REA_ANALYSIS_PROVIDER, GHIDRA_INSTALL_DIR, JAVA_HOME]
+mcp_servers: [rea]
+skills: [reverse-engineer-anything]

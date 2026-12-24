@@ -1,0 +1,42 @@
+{
+  "name": "@deapth/root",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "vendor/*",
+    "packages/*",
+    "packages/*/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "node scripts/generate-logo.mjs && tsc -b && tsdown && pnpm --filter @deapth/ink build",
+    "generate:logo": "node scripts/generate-logo.mjs",
+    "test": "node testings/run-pre-gui-acceptance.mjs --no-build",
+    "dev": "tsx watch apps/deapth-cli/src/bin.ts",
+    "smoke": "node testings/run-smoke.mjs",
+    "audit:gate": "node testings/run-audits.mjs",
+    "bench:ptc": "node testings/bench-ptc.mjs",
+    "test:acceptance": "node testings/run-pre-gui-acceptance.mjs",
+    "gui:build": "pnpm --filter @deapth/deapth-gui build",
+    "gui:dev": "pnpm --filter @deapth/deapth-gui dev",
+    "gui:start": "pnpm --filter @deapth/deapth-gui start",
+    "gui:smoke": "node apps/deapth-gui/scripts/smoke-gui.mjs"
+  },
+  "dependencies": {
+    "@deapth/deapth-cli": "workspace:~"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^22.20.1",
+    "pngjs": "^7.0.0",
+    "tsdown": "^0.22.2",
+    "tsx": "^4.23.13",
+    "typescript": "^6.0.3"
+  }
+}

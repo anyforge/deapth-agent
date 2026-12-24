@@ -1,0 +1,25 @@
+{
+  "name": "@deapth/plugin-loader",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deapth/cordis": "workspace:~",
+    "@deapth/cordis-plugin-loader": "workspace:~",
+    "yaml": "^2.9.0",
+    "@deapth/tools": "workspace:~",
+    "@deapth/skills": "workspace:~",
+    "@deapth/memory": "workspace:~",
+    "@deapth/lsp": "workspace:~",
+    "@deapth/execution-shell": "workspace:~",
+    "@deapth/browser-harness": "workspace:~"
+  }
+}

@@ -1,0 +1,9 @@
+name: video-gen-deepinfra
+label: video_gen deepinfra
+kind: backend
+version: 1.0.0
+description: "Official video generation provider plugin: deepinfra"
+default_enabled: true
+entry: ../lib/deepinfra.js
+requires_env: [DEEPINFRA_API_KEY]
+provides_video_gen_providers: [deepinfra]

@@ -1,0 +1,57 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.pnpm/
+vendor/*/node_modules/
+
+# Build / package outputs
+dist/
+dist-*/
+lib/
+*.map
+build/
+release/
+out/
+*.tsbuildinfo
+*.tgz
+*.zip
+*.dmg
+*.AppImage
+*.exe
+*.msi
+*.blockmap
+*.snap
+apps/deapth-gui/release/
+!apps/deapth-gui/build/
+apps/deapth-gui/build/*
+!apps/deapth-gui/build/icon.icns
+!apps/deapth-gui/build/icon.ico
+!apps/deapth-gui/build/icon.png
+
+# Local env / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+*.crt
+
+# Runtime / user data / caches
+.deapth/
+*.log
+logs/
+tmp/
+.tmp/
+.cache/
+coverage/
+.nyc_output/
+.electron/
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~

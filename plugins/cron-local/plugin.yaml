@@ -1,0 +1,8 @@
+name: cron-local
+label: Cron (local scheduler)
+kind: backend
+version: 1.0.0
+description: "Default local cron scheduler provider: marks the built-in timer tick as the active provider; hooks are no-ops. Core keeps builtin local scheduling fallback when disabled."
+default_enabled: true
+entry: lib/index.js
+provides_cron_providers: [local]

@@ -1,0 +1,10 @@
+{
+  "name": "deapth-pdf-scripts",
+  "private": true,
+  "type": "commonjs",
+  "description": "deapth-pdf skill runtime scripts (pure JS). Install on demand: npm install",
+  "dependencies": {
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^3.11.174"
+  }
+}

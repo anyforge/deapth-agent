@@ -1,0 +1,48 @@
+{
+  "name": "@deapth/deapth-cli",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "deapth": "./bin/deapth.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/types/index.js"
+    }
+  },
+  "dependencies": {
+    "@deapth/agent-loop": "workspace:~",
+    "@deapth/app-boot": "workspace:~",
+    "@deapth/approval": "workspace:~",
+    "@deapth/builtin-tools": "workspace:~",
+    "@deapth/cordis": "workspace:~",
+    "@deapth/cron": "workspace:~",
+    "@deapth/curator": "workspace:~",
+    "@deapth/gateway": "workspace:~",
+    "@deapth/i18n": "workspace:~",
+    "@deapth/llm": "workspace:~",
+    "@deapth/mcp": "workspace:~",
+    "@deapth/memory": "workspace:~",
+    "@deapth/scope": "workspace:~",
+    "@deapth/session": "workspace:~",
+    "@deapth/session-persistence": "workspace:~",
+    "@deapth/session-query": "workspace:~",
+    "@deapth/session-store": "workspace:~",
+    "@deapth/shared": "workspace:~",
+    "@deapth/skills": "workspace:~",
+    "@deapth/slash": "workspace:~",
+    "@deapth/system-prompt": "workspace:~",
+    "@deapth/tools": "workspace:~",
+    "@deapth/toolsets": "workspace:~",
+    "boxen": "^9.0.0",
+    "chalk": "5.6.2",
+    "cli-table3": "^0.6.5",
+    "commander": "^15.1.0",
+    "yaml": "^2.9.0",
+    "@deapth/lsp": "workspace:~",
+    "@deapth/execution-subprocess": "workspace:~"
+  }
+}

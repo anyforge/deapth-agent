@@ -1,0 +1,8 @@
+name: terminal-local
+label: Terminal (local backend)
+kind: backend
+version: 1.0.0
+description: "Default local terminal execution backend: runs commands via the host shell (spawn, no shell-string injection beyond shell parsing), timeout/buffer enforced; core local execution stays as fallback when disabled."
+default_enabled: true
+entry: lib/index.js
+provides_terminal_backends: [local]

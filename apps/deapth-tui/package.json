@@ -1,0 +1,29 @@
+{
+  "name": "@deapth/deapth-tui",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "deapth-tui": "./bin/deapth-tui.mjs"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit",
+    "start": "node bin/deapth-tui.mjs"
+  },
+  "dependencies": {
+    "@deapth/ink": "workspace:~",
+    "@deapth/shared": "workspace:~",
+    "@nanostores/react": "1.1.0",
+    "ink-text-input": "6.0.0",
+    "nanostores": "1.4.2",
+    "react": "19.3.0",
+    "undici": "6.29.1",
+    "unicode-animations": "1.0.3",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.18"
+  }
+}

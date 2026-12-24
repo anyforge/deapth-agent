@@ -1,0 +1,8 @@
+name: mcp-serve
+label: Deapth MCP Server
+kind: backend
+version: 1.0.0
+description: "Run Deapth as a stdio MCP server: deapth mcp-serve exposes conversations (list/read/search/stats) to Claude Code/Desktop/Cursor/Codex or any MCP client. Read-only; stdout reserved for JSON-RPC."
+default_enabled: true
+entry: lib/index.js
+provides_cli_commands: [mcp-serve]

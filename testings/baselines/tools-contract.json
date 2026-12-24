@@ -1,0 +1,1522 @@
+{
+  "generatedAt": "2026-12-24T00:13:19.157Z",
+  "toolCount": 41,
+  "tools": [
+    {
+      "name": "exit_plan_mode",
+      "descriptionChars": 250,
+      "serialOnly": true,
+      "params": [
+        {
+          "name": "plan",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "terminal",
+      "descriptionChars": 268,
+      "serialOnly": true,
+      "params": [
+        {
+          "name": "command",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "timeout",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "escalate",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": false
+        },
+        {
+          "name": "background",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": false
+        },
+        {
+          "name": "notify_on_complete",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": false
+        },
+        {
+          "name": "pty",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": false
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "web_search",
+      "descriptionChars": 315,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "queries",
+          "type": "array",
+          "required": true,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "web_fetch",
+      "descriptionChars": 307,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "memory",
+      "descriptionChars": 952,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "target",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "operations",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "skills_list",
+      "descriptionChars": 134,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "skill_view",
+      "descriptionChars": 122,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "file_path",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "delegate_task",
+      "descriptionChars": 206,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "tasks",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": false,
+          "hasDescription": true,
+          "default": "spawn"
+        },
+        {
+          "name": "background",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": false
+        },
+        {
+          "name": "subagent_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "execute_code",
+      "descriptionChars": 2230,
+      "serialOnly": true,
+      "params": [
+        {
+          "name": "code",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "escalate",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": false
+        },
+        {
+          "name": "reset",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": false
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "read_file",
+      "descriptionChars": 156,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "offset",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true,
+          "default": 1
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true,
+          "default": 2000
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "write_file",
+      "descriptionChars": 48,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "content",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "escalate",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": false
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "patch",
+      "descriptionChars": 319,
+      "serialOnly": true,
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "old_string",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "new_string",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "replace_all",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": false
+        },
+        {
+          "name": "patch",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "escalate",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": false
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "search_files",
+      "descriptionChars": 139,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "pattern",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "target",
+          "type": "string",
+          "required": false,
+          "hasDescription": true,
+          "default": "content"
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "required": false,
+          "hasDescription": true,
+          "default": "."
+        },
+        {
+          "name": "file_glob",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true,
+          "default": 50
+        },
+        {
+          "name": "offset",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true,
+          "default": 0
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "hasDescription": true,
+          "default": "discovery"
+        },
+        {
+          "name": "output_mode",
+          "type": "string",
+          "required": false,
+          "hasDescription": true,
+          "default": "content"
+        },
+        {
+          "name": "context",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true,
+          "default": 0
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "todo_list",
+      "descriptionChars": 565,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "todos",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "merge",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": false
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "clarify",
+      "descriptionChars": 1094,
+      "serialOnly": true,
+      "params": [
+        {
+          "name": "questions",
+          "type": "array",
+          "required": true,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "process_manage",
+      "descriptionChars": 658,
+      "serialOnly": true,
+      "params": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "data",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "timeout",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "offset",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "acknowledge",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "cronjob_manage",
+      "descriptionChars": 589,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "job_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "schedule",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "prompt",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "repeat",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "deliver",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "failure_deliver",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "wrap_response",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "skills",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "script",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "no_agent",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "monitor",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "context_from",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "continuity",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "attach_to_session",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "enabled_toolsets",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "workdir",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "workspace_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "timezone",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "catch_up",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "pinned",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "vision_analyze",
+      "descriptionChars": 171,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "image_url",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "question",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "image_generate",
+      "descriptionChars": 175,
+      "serialOnly": true,
+      "params": [
+        {
+          "name": "prompt",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "aspect_ratio",
+          "type": "string",
+          "required": false,
+          "hasDescription": true,
+          "default": "landscape"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "text_to_speech",
+      "descriptionChars": 285,
+      "serialOnly": true,
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "output_path",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "instructions",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "video_analyze",
+      "descriptionChars": 318,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "video_url",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "question",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "video_generate",
+      "descriptionChars": 383,
+      "serialOnly": true,
+      "params": [
+        {
+          "name": "prompt",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "duration",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "aspect_ratio",
+          "type": "string",
+          "required": false,
+          "hasDescription": true,
+          "default": "16:9"
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "browser_exec",
+      "descriptionChars": 1239,
+      "serialOnly": true,
+      "params": [
+        {
+          "name": "code",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "session",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "timeout_s",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true,
+          "default": 300
+        },
+        {
+          "name": "local",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": false
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "browser_cdp",
+      "descriptionChars": 1733,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "method",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "params",
+          "type": "object",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "target_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "frame_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "hasDescription": true,
+          "default": 30
+        },
+        {
+          "name": "task_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "browser_dialog",
+      "descriptionChars": 629,
+      "serialOnly": true,
+      "params": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "prompt_text",
+          "type": "string",
+          "required": false,
+          "hasDescription": true,
+          "default": ""
+        },
+        {
+          "name": "dialog_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "task_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "browser_vault",
+      "descriptionChars": 671,
+      "serialOnly": true,
+      "params": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "handle",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "backend",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "target",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "manage_connections",
+      "descriptionChars": 904,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": false,
+          "hasDescription": true,
+          "default": "status"
+        },
+        {
+          "name": "connectors",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "ontology",
+      "descriptionChars": 686,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "aliases",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "attrs",
+          "type": "object",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "predicate",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "since",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "time",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "participants",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "place",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "tags",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "depth",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "include_inferred",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true,
+          "default": true
+        },
+        {
+          "name": "from_time",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "to_time",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "memory_search",
+      "descriptionChars": 343,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "kinds",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "project_key",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "top_k",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "offset",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "memory_get",
+      "descriptionChars": 254,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "ids",
+          "type": "oneOf",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "include_blobs",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "memory_timeline",
+      "descriptionChars": 123,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "anchor",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "before",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "after",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "project_key",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "memory_recall",
+      "descriptionChars": 368,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "budget_tokens",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "kinds",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "project_key",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "memory_admin",
+      "descriptionChars": 527,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "dry_run",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "days",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "ids",
+          "type": "oneOf",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "skill_market",
+      "descriptionChars": 380,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "spec",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "skill",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "all",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "force",
+          "type": "boolean",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "names",
+          "type": "array",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "workflow",
+      "descriptionChars": 2199,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "script",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "meta",
+          "type": "object",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "args",
+          "type": "object",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "session_search",
+      "descriptionChars": 738,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "role_filter",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "skill_manage",
+      "descriptionChars": 776,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "operations",
+          "type": "array",
+          "required": true,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "ha_list_entities",
+      "descriptionChars": 106,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "domain",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "hasDescription": true,
+          "default": 100
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "ha_get_state",
+      "descriptionChars": 63,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "entity_id",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "ha_list_services",
+      "descriptionChars": 79,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "domain",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    },
+    {
+      "name": "ha_call_service",
+      "descriptionChars": 111,
+      "serialOnly": false,
+      "params": [
+        {
+          "name": "domain",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "service",
+          "type": "string",
+          "required": true,
+          "hasDescription": true
+        },
+        {
+          "name": "entity_id",
+          "type": "string",
+          "required": false,
+          "hasDescription": true
+        },
+        {
+          "name": "data",
+          "type": "object",
+          "required": false,
+          "hasDescription": true
+        }
+      ],
+      "flags": []
+    }
+  ]
+}

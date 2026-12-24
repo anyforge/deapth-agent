@@ -1,0 +1,8 @@
+name: memory-wiki
+label: Memory Wiki (TUI)
+kind: tui
+version: 1.0.0
+description: "TUI plugin: browse local session history by subject/day, search messages, and audit MEMORY.md/USER.md read-only. Adds /memory-wiki command, status item and panel."
+default_enabled: true
+entry: lib/index.js
+provides_slash_commands: [memory-wiki]

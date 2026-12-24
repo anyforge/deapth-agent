@@ -1,0 +1,12 @@
+name: homeassistant
+label: Home Assistant
+kind: channel
+version: 1.0.0
+description: "Home Assistant integration: gateway platform (event bus watch + notification replies) plus tools ha_list_entities / ha_get_state / ha_list_services / ha_call_service. Idle until HA_URL and HA_TOKEN are configured."
+default_enabled: true
+entry: lib/index.js
+requires_env: [HA_URL, HA_TOKEN]
+optional_env: [HA_WS_URL, HA_WATCH_EVENTS, HA_NOTIFY_SERVICE, HA_TIMEOUT_SECONDS]
+provides_tools: [ha_list_entities, ha_get_state, ha_list_services, ha_call_service]
+provides_platforms: [homeassistant]
+skills: [homeassistant]

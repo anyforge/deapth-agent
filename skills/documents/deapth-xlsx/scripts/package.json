@@ -1,0 +1,10 @@
+{
+  "name": "deapth-xlsx-scripts",
+  "private": true,
+  "type": "commonjs",
+  "description": "deapth-xlsx skill runtime scripts (pure JS). Install on demand: npm install",
+  "dependencies": {
+    "xlsx": "^0.18.5",
+    "adm-zip": "^0.5.16"
+  }
+}

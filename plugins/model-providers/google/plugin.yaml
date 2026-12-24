@@ -1,0 +1,9 @@
+name: model-provider-google
+label: Google Gemini (model provider)
+kind: backend
+version: 1.0.0
+description: "Google Gemini model provider via Gemini OpenAI-compatible endpoint; requires GOOGLE_API_KEY or GEMINI_API_KEY. Registered only when a key is present; existing core adapters untouched."
+default_enabled: true
+entry: ../lib/google.js
+requires_env: [GOOGLE_API_KEY, GEMINI_API_KEY]
+provides_model_providers: [google, gemini]

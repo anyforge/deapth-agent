@@ -1,0 +1,20 @@
+{
+  "name": "@deapth/mcp",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@deapth/cordis": "workspace:~",
+    "@deapth/shared": "workspace:~",
+    "@deapth/tools": "workspace:~",
+    "@deapth/execution-subprocess": "workspace:~"
+  }
+}

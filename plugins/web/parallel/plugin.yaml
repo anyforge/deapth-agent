@@ -1,0 +1,8 @@
+name: web-parallel
+label: web parallel
+kind: backend
+version: 1.0.0
+description: "Official web provider plugin: parallel"
+default_enabled: true
+entry: ../lib/providers/parallel.js
+provides_web_providers: [parallel]

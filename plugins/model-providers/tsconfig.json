@@ -1,0 +1,1 @@
+{"extends":"../../tsconfig.base.json","compilerOptions":{"rootDir":"src","outDir":"lib","declaration":true},"include":["src"],"references":[{"path":"../../packages/llm/llm-openai"}]}

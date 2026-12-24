@@ -1,0 +1,9 @@
+name: image-gen-fal
+label: image_gen fal
+kind: backend
+version: 1.0.0
+description: "Official image generation provider plugin: fal"
+default_enabled: true
+entry: ../lib/fal.js
+requires_env: [FAL_KEY]
+provides_image_gen_providers: [fal]

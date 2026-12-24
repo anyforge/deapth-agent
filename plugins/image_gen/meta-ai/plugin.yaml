@@ -1,0 +1,9 @@
+name: image-gen-meta-ai
+label: image_gen meta-ai
+kind: backend
+version: 1.0.0
+description: "Official image generation provider plugin: meta-ai"
+default_enabled: true
+entry: ../lib/meta-ai.js
+requires_env: [META_MODEL_API_KEY]
+provides_image_gen_providers: [meta-ai]

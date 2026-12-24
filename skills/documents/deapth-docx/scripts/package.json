@@ -1,0 +1,10 @@
+{
+  "name": "deapth-docx-scripts",
+  "private": true,
+  "type": "commonjs",
+  "description": "deapth-docx skill runtime scripts (pure JS). Install on demand: npm install",
+  "dependencies": {
+    "docx": "^9.0.0",
+    "adm-zip": "^0.5.16"
+  }
+}
