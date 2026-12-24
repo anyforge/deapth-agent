@@ -36,18 +36,21 @@ function spawnDetached(cmd: string, args: string[]): Promise<boolean> {
   })
 }
 function sourceRepoDir(): string { return join(deapthHome(), 'app') }
-/** Commits HEAD is behind origin/main in the installed source checkout (best-effort; null when unknown). */
-function sourceBehind(): { behind: number | null; behindError?: string } {
+/** Commits the installed source checkout is behind origin/main (GitHub compare API against local HEAD; null when unknown). */
+async function sourceBehind(repo: string): Promise<{ behind: number | null; behindError?: string }> {
   const dir = sourceRepoDir()
   if (!existsSync(join(dir, '.git'))) return { behind: null, behindError: `no git checkout at ${dir}` }
-  const run = (args: string[]) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', timeout: 20000 })
-  const f = run(['fetch', '--quiet', '--prune'])
-  if (f.status !== 0) return { behind: null, behindError: 'git fetch failed (offline?)' }
-  for (const ref of ['@{u}', 'origin/main']) {
-    const r = run(['rev-list', '--count', `HEAD..${ref}`])
-    if (r.status === 0) return { behind: Number(String(r.stdout).trim()) || 0 }
-  }
-  return { behind: null, behindError: 'no upstream branch' }
+  const head = spawnSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 5000 })
+  const sha = String(head.stdout ?? '').trim()
+  if (head.status !== 0 || !sha) return { behind: null, behindError: 'cannot read local HEAD' }
+  try {
+    // GitHub compare: base = local HEAD, head = main -> ahead_by is how many commits main is ahead of us.
+    const res = await fetch(`https://api.github.com/repos/${repo}/compare/${sha}...main`, { headers: { 'User-Agent': `DeapthDesktop/${app.getVersion()}` }, signal: AbortSignal.timeout(9000) })
+    if (!res.ok) return { behind: null, behindError: `compare HTTP ${res.status}` }
+    const d = await res.json() as { ahead_by?: number }
+    if (typeof d.ahead_by === 'number') return { behind: d.ahead_by }
+    return { behind: null, behindError: 'unexpected compare response' }
+  } catch { return { behind: null, behindError: 'commit check failed (offline?)' } }
 }
 /** Shell command that reopens the installed app (from desktop-installed.json); empty when unknown. */
 function relaunchCommand(): string {
@@ -275,7 +278,7 @@ app.whenReady().then(() => {
       if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return { ok: false, error: 'enter repository as owner/name' }
       let latest = '', url = '', notes = '', publishedAt = '', releaseError: string | undefined
       try {
-        const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { 'User-Agent': `DeapthDesktop/${app.getVersion()}` } })
+        const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { 'User-Agent': `DeapthDesktop/${app.getVersion()}` }, signal: AbortSignal.timeout(9000) })
         if (res.ok) {
           const rel = await res.json() as { tag_name?: string; name?: string; html_url?: string; body?: string; published_at?: string }
           latest = String(rel.tag_name ?? rel.name ?? '').replace(/^v/i, '')
@@ -284,7 +287,7 @@ app.whenReady().then(() => {
       } catch { releaseError = 'release check failed (offline?)' }
       const cur = app.getVersion().split('-')[0]
       const cmp = (a: string, b: string) => { const pa = a.split('.').map(n => Number(n) || 0), pb = b.split('.').map(n => Number(n) || 0); for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d } return 0 }
-      const git = sourceBehind()
+      const git = await sourceBehind(repo)
       return { ok: true, current: app.getVersion(), latest, hasUpdate: Boolean(latest && cmp(latest, cur) > 0), url, notes, publishedAt, releaseError, behind: git.behind, behindError: git.behindError }
     } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) } }
   })

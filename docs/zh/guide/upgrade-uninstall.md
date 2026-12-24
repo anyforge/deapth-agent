@@ -28,7 +28,7 @@ deapth install --desktop  # 本地重建并安装 Deapth Desktop
 Workbench → **About & Diagnostics → Updates → Check updates** 会同时检查两件事：
 
 - 最新 GitHub Release 与桌面端版本（并给出 Release 链接）；
-- 已安装源码目录（`~/.deapth/app`）落后 `origin/main` 多少个 commit（`git fetch` + `rev-list`）。
+- 已安装源码目录（`~/.deapth/app`）落后 `origin/main` 多少个 commit（用 GitHub compare API 对比本地 `HEAD`）。
 
 任一项有新内容时会出现 **Update now** 按钮：确认后打开终端窗口运行 `deapth update`，桌面端退出（同时停掉它启动的网关），重建完成后自动重新打开桌面端。
 

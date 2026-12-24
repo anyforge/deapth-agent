@@ -28,7 +28,7 @@ When `~/.deapth/desktop-installed.json` exists (written by `scripts/build-deskto
 Workbench → **About & Diagnostics → Updates → Check updates** reports two independent things:
 
 - the latest GitHub Release compared with the desktop version (plus a link to the release page);
-- how many commits the installed source checkout (`~/.deapth/app`) is behind `origin/main` (`git fetch` + `rev-list`).
+- how many commits the installed source checkout (`~/.deapth/app`) is behind `origin/main` (GitHub compare API against the local `HEAD`).
 
 When either indicates something newer, an **Update now** button appears: it asks for confirmation, opens a terminal window running `deapth update`, quits Deapth Desktop (stopping its gateway), and reopens the app when the rebuild finishes.
 

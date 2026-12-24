@@ -38,6 +38,10 @@ First release of Deapth — a local-first AI agent runtime.
 
 **UI & DX**
 - Ink TUI and Electron desktop with four themes + accents, streaming, timestamps, diff rendering, and a Voice + multimodal path.
+- Desktop Workbench **Updates** panel: checks the latest GitHub Release and how many commits the installed checkout is behind `origin/main`, with one-click **Update now** (opens a terminal running `deapth update`, quits and reopens the desktop app automatically).
+- Desktop Workbench **Restart required** banner (with a Restart gateway button) whenever a startup-only setting — LLM connection params, startup-only skills/plugins keys, terminal — differs from what the running gateway booted with; docs describe exactly what is hot-applied vs restart-only.
+- Rounded (macOS-style) app icons generated from `assets/logo-badge.svg` via `scripts/generate-icons.mjs`.
+- `deapth uninstall` also removes the `~/.local/bin/deapth` symlink, the installer's shell-rc PATH block and (on Windows) the user PATH entry.
 - Cron scheduler with catch-up, grace windows and one-shot jobs.
 - User plugins (clone/install, enable/disable), i18n (en/zh), and a bilingual VitePress docs site.
 - Full-text search built for Chinese and English equally (FTS5 + jieba).
