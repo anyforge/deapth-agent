@@ -51,4 +51,4 @@ Voice covers **speech-to-text (STT)** and **text-to-speech (TTS)**. The Desktop 
 | `whisper CLI ✗` | Install whisper / add to PATH, or switch to cloud STT |
 | HTTP 401/403 | Ensure the `key_env` secret exists and is valid |
 | `requires say or espeak` | Install espeak-ng on Linux; check `/usr/bin/say` on macOS |
-| Empty transcript | Audio format, language, Microphone OS permission (About → System permissions) |
+| Empty transcript | Audio format, language, Microphone OS permission (About & Diagnostics → System permissions) |

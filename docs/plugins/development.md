@@ -59,7 +59,7 @@ plugins:
   disabled: []
 ```
 
-Restart the gateway (Desktop: Gateways → Restart gateway). You can also upload the plugin folder as ZIP in **Settings → Plugins**.
+Restart the gateway (Desktop: Gateways → Restart gateway). You can also upload the plugin folder as ZIP in **Workbench → Plugins**.
 
 ## 4. Optional: Web search provider
 

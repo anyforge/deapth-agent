@@ -45,7 +45,7 @@ Enable the `browser` toolset (`browser_exec` over CDP) or open the Desktop **Pre
 ## 5. Multi-step / multi-day work: Workspace + Memory + Cron
 
 1. Isolate projects/topics with Workspaces;
-2. Store durable facts in `memory`/`user` (card editing in Settings → Memory), short-lived context in `transient`;
+2. Store durable facts in `memory`/`user` (card editing in Workbench → Memory), short-lived context in `transient`;
 3. Schedule with Cron:
 
 ```text

@@ -24,7 +24,7 @@ Switch in Desktop **Agents & Tools → Approvals & tools** (hot). CLI supports `
 
 ## Secrets & Env
 
-Desktop **Settings → Secrets & Env**:
+Desktop **Workbench → Secrets & Env**:
 
 - Lists `.env` and relevant process env variables with references;
 - **Add secret** writes `~/.deapth/.env` (`0600`);

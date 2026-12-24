@@ -5,9 +5,13 @@ Deapth Desktop 是基于 Electron + React 的原生桌面客户端，与 CLI/TUI
 ## 安装与启动
 
 ```bash
+deapth gui        # 打开已安装的 Deapth Desktop（安装时带 --include-desktop）
+deapth install --desktop --cn   # 如尚未安装桌面端：本地构建并安装
+
+# 从源码 checkout 运行（开发）
 pnpm install
 pnpm build
-pnpm gui:dev      # 构建并启动 Electron
+pnpm gui:dev      # 构建 deapth-gui 并启动 Electron
 pnpm gui:build    # 仅构建 GUI
 ```
 

@@ -31,7 +31,7 @@ UI 插件放在 `~/.deapth/plugins/ui/<id>/`，必须包含 `plugin.json`（供 
 
 ## 增删改查（GUI）
 
-Settings → Plugins：
+Workbench → Plugins：
 
 - **配置**：`plugins.enabled`、`plugins.disabled`、`plugins.clone_timeout_seconds`；
 - **Upload plugin ZIP**：

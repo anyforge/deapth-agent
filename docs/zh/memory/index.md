@@ -12,7 +12,7 @@ Deapth 记忆是持久化的分层文本存储，跨会话保存事实、用户�
 
 ## GUI 管理
 
-Settings → Memory：
+Workbench → Memory：
 
 - 分类卡片：`memory / user / transient` 三个标题与卡片网格贴合展示；
 - 卡片显示内容（截断，悬停完整），操作 Edit（卡片内多行编辑）/ Delete；

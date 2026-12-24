@@ -47,6 +47,9 @@ First release of Deapth — a local-first AI agent runtime.
 - Full-text search built for Chinese and English equally (FTS5 + jieba).
 - GitHub issue templates (bug report, feature request, setup help) and issue-chooser links.
 
+**Docs**
+- README (en/zh) restructured: quick start first, three installation paths (one-click installer, local checkout + installer script, source build), configuration, common commands; docs site updated to the current Workbench naming (`Workbench → …`), `deapth gui` launch command and desktop update flows.
+
 ### Changed
 
 - New brand **Deapth** (English) / **深渊** (Chinese): package scope `@deapth/*`, directories `apps/deapth-*`, config dir `~/.deapth`, CLI command `deapth`.

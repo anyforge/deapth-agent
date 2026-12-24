@@ -10,7 +10,7 @@ Deapth supports standard MCP servers and registers their tools as `mcp_<server>_
 
 ## GUI JSON import
 
-**Settings → MCP Servers → New MCP server · paste JSON** accepts:
+**Workbench → MCP Servers → New MCP server · paste JSON** accepts:
 
 1. `{"mcpServers": {"filesystem": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path"]}}}`;
 2. single object: `{"name":"remote-tool","type":"http","url":"https://host/mcp","headers":{"Authorization":"Bearer ..."}}`;

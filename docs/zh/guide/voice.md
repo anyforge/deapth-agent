@@ -20,7 +20,7 @@ Voice 负责两件事：**语音转文字（STT）** 与 **文字转语音（TTS
 
 ## 快捷预设
 
-桌面端 **Settings → Voice → Quick presets** 一键填充：
+桌面端 **Workbench → Voice → Quick presets** 一键填充：
 
 | 预设 | STT 模型 | TTS 模型 / 音色 | Key 环境变量 |
 | --- | --- | --- | --- |
@@ -54,4 +54,4 @@ Voice 负责两件事：**语音转文字（STT）** 与 **文字转语音（TTS
 | `voice STT HTTP 401/403` | 对应 `key_env` 未在 Secrets 配置或值无效 |
 | `voice TTS requires say or espeak` | Linux 安装 espeak-ng；macOS 检查 `/usr/bin/say` |
 | 模型不支持音频 | 更换 provider/model，或检查 base URL 是否包含正确版本路径 |
-| 转写为空 | 检查录音格式、语言设置、Mic 权限（About → System permissions） |
+| 转写为空 | 检查录音格式、语言设置、Mic 权限（About & Diagnostics → System permissions） |

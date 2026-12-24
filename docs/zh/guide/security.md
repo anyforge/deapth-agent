@@ -31,7 +31,7 @@ deapth approval allow <pattern>
 
 ## Secrets & Env
 
-桌面端 **Settings → Secrets & Env** 提供集中管理：
+桌面端 **Workbench → Secrets & Env** 提供集中管理：
 
 - 列出 `.env` 与进程环境中相关变量，以及被哪些 provider 引用；
 - **Add secret**：写入 `~/.deapth/.env`（0600）；

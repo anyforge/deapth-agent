@@ -11,13 +11,19 @@
 
 1. 检查 Models & Providers 中当前 provider/model 与凭证；
 2. 点击 **Test** 与 `Test runtime`，确认 Base URL、key env 存在；
-3. 查看 About → Diagnostics / 日志 `~/.deapth/logs/`。
+3. 查看 About & Diagnostics / 日志 `~/.deapth/logs/`。
 
 ## 改了设置为什么不生效？
 
-- 大部分设置热生效（模型/能力、工具、审批、记忆、Cron、MCP、Voice）；
-- `skills.create_dir / auto_load / write_approval / project_discovery`、`plugins.enabled/disabled` 属于启动期配置，需要重启网关；
+大部分设置保存即热生效（审批、工具、Agent 循环上限、重试、委派、记忆、Cron、MCP、技能市场源、模型名称/视觉/上下文窗口、Voice）。
+
+**需要重启网关的配置**（LLM adapter / 启动期接线在网关启动时构建一次）：
+
+- LLM 连接参数：`model.base_url`、`api_key`、`key_env`、`models`、`temperature`、`top_p`、`max_tokens`、`reasoning_effort`、headers / `extra_body`、`fallback`、`credential_pool`、`model_providers.*`，以及 `llm.api_timeout_seconds` / `streaming_idle_timeout_seconds` / `credential_cooldown_*`；
+- `skills.create_dir / auto_load / write_approval / project_discovery`、`plugins.enabled/disabled`、`terminal.*`；
 - Profile 切换后需要重启桌面端使网关绑定新 Profile。
+
+当"仅启动期生效"的配置与运行中网关启动时不一致，Workbench 会显示 **Restart required** 横幅和 **Restart gateway** 按钮。`model.test` 每次读现盘配置，不重启也能测试。详见 [配置说明](/zh/guide/configuration#模型-secrets-与热更新)。
 
 ## 视觉分析不可用？
 

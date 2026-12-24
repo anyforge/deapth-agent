@@ -48,7 +48,7 @@ deapth skills remove-file <name> scripts/run.sh
 
 ## 增删改查（GUI）
 
-Settings → Skills：
+Workbench → Skills：
 
 - **Upload skill ZIP**：
   - 单个技能 ZIP：根目录 `SKILL.md` 或 `my-skill/SKILL.md`；

@@ -23,7 +23,7 @@ deapth workspace bind-project <id> /path/to/project
 deapth workspace remove <id>
 ```
 
-桌面端 **Settings → Workspaces** 支持刷新、切换、重命名、删除与新建。
+桌面端 **Workbench → Workspaces** 支持刷新、切换、重命名、删除与新建。
 
 ## Profile
 
@@ -45,7 +45,7 @@ deapth profile rename research research-2
 deapth profile delete old-profile
 ```
 
-桌面端 **Settings → Profiles**：
+桌面端 **Workbench → Profiles**：
 
 - **Reload**、已有 Profile 卡片（Switch / Rename / Delete / Configure）；
 - **New profile** 表单：

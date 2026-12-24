@@ -19,7 +19,7 @@ deapth workspace bind-project <id> /path/to/project
 deapth workspace remove <id>
 ```
 
-Desktop **Settings → Workspaces**: reload, existing list (Use/Rename/Remove), new workspace form.
+Desktop **Workbench → Workspaces**: reload, existing list (Use/Rename/Remove), new workspace form.
 
 ## Profiles
 
@@ -34,7 +34,7 @@ deapth profile rename research research-2
 deapth profile delete old-profile
 ```
 
-Desktop **Settings → Profiles**:
+Desktop **Workbench → Profiles**:
 
 - Reload, profile cards (Configure / Switch / Rename / Delete);
 - **New profile**:

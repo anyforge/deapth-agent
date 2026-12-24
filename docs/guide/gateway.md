@@ -41,5 +41,5 @@ Deapth Desktop connects to a local or remote **Deapth Gateway** instead of calli
 ## Status & diagnostics
 
 - Status bar shows local/remote and `gateway vX`;
-- About & Diagnostics offers copy diagnostics, `deapth-cli doctor --json`, and OS privacy settings shortcuts;
+- About & Diagnostics offers copy diagnostics, `deapth doctor --json`, and OS privacy settings shortcuts;
 - Logs: `~/.deapth/logs/`.

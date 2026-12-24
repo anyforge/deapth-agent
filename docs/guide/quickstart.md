@@ -17,7 +17,7 @@ Put the key in `~/.deapth/.env`:
 DEEPSEEK_API_KEY=sk-xxxx
 ```
 
-Or use Desktop **Settings → Models & Providers** to add a provider, detect `/models`, and persist capabilities.
+Or use Desktop **Workbench → Models & Providers** to add a provider, detect `/models`, and persist capabilities.
 
 ## 2. First conversation
 
@@ -47,11 +47,11 @@ deapth skills search pdf --source skillhub,modelscope
 deapth skills install skillhub:pdf
 ```
 
-Desktop **Settings → Skills** offers ZIP upload, category management, source toggles/custom sources and market install.
+Desktop **Workbench → Skills** offers ZIP upload, category management, source toggles/custom sources and market install.
 
 ## 5. MCP
 
-Paste JSON in Desktop **Settings → MCP Servers**:
+Paste JSON in Desktop **Workbench → MCP Servers**:
 
 ```json
 {"mcpServers":{"filesystem":{"command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","/path/to/project"]}}}
@@ -71,14 +71,16 @@ deapth cron create --name "morning-briefing" --schedule "0 9 * * *" --prompt "Su
 deapth cron list
 ```
 
-Desktop **Settings → Cron** provides a rich builder, executions and View result.
+Desktop **Workbench → Cron** provides a rich builder, executions and View result.
 
 ## 7. Launch Desktop
 
 ```bash
-pnpm gui:dev
+deapth gui      # opens the installed Deapth Desktop app
 ```
 
 Desktop starts/reuses the local gateway. Open the gear icon for Workbench settings.
+
+> Running from a source checkout without the installer? Use `pnpm gui:dev` instead (builds `deapth-gui` and launches Electron).
 
 Next: [Configuration](/guide/configuration) · [Models](/guide/models) · [CLI](/cli/) · [GUI](/gui/).

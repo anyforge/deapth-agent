@@ -50,11 +50,7 @@ curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/
 curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.sh | sh -s -- --no-desktop --skip-computer-use
 ```
 
-在已克隆的仓库内：
-
-```bash
-sh scripts/install.sh --include-desktop --cn
-```
+已克隆了仓库？见下方 [本地安装（仓库内运行安装脚本）](#本地安装仓库内运行安装脚本)。
 
 常用参数：`--home DIR`（DEAPTH_HOME，默认 `~/.deapth`）、`--install-dir DIR`（默认 `$DEAPTH_HOME/app`）、`--node-version 26.12.1`、`--use-system-node`（离线回退，要求系统 Node ≥ 24）、`--skip-computer-use`、`--no-path`、`--no-pull`、`--repo-url URL`。
 
@@ -66,10 +62,9 @@ sh scripts/install.sh --include-desktop --cn
 
 # 国内镜像
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.ps1))) -IncludeDesktop -Mirror cn
-
-# 在已克隆仓库内
-powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -IncludeDesktop -Mirror cn
 ```
+
+已克隆了仓库？见下方 [本地安装（仓库内运行安装脚本）](#本地安装仓库内运行安装脚本)。
 
 PowerShell 参数：`-HomeDir DIR`、`-InstallDir DIR`、`-NodeVersion 26.12.1`、`-UseSystemNode`、`-SkipComputerUse`、`-NoPath`、`-NoPull`、`-RepoUrl URL`。
 
@@ -179,11 +174,35 @@ deapth update --no-desktop      # 跳过桌面端重建
 
 > 本机构建的桌面端不需要 Apple Developer ID 或 Windows 代码签名证书；macOS 本地构建会做 adhoc 签名以稳定 TCC 权限。`--package` / `-Package` 生成的是未签名安装包，公开分发前仍需 macOS Developer ID + 公证，或 Windows Authenticode 证书。第三方依赖安装指引见 [升级、迁移与卸载](/zh/guide/upgrade-uninstall)。
 
-## 获取源码并构建
+## 本地安装（仓库内运行安装脚本）
+
+已经 clone（或拷贝）了仓库？在仓库目录内运行安装脚本即可 —— 它会直接把当前目录当作源码（不会再 clone），同样准备好内置运行时、全局命令和可选的桌面端：
+
+```bash
+cd deapth-agent                      # 你的 checkout
+
+# macOS / Linux
+sh scripts/install.sh --include-desktop
+sh scripts/install.sh --include-desktop --cn
+```
+
+```powershell
+# Windows（PowerShell）
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -IncludeDesktop
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -IncludeDesktop -Mirror cn
+```
+
+安装器会把内置 Node.js + pnpm 下载到 `~/.deapth/runtime`，在 checkout 内执行 `pnpm install` + `pnpm build`，运行 `deapth install` 发布 `~/.deapth/bin/deapth`（软链 `~/.local/bin/deapth`），安装可选的 cua-driver；带 `--include-desktop` 时还会本地构建并安装 Deapth Desktop。之后的 `deapth update` 会在同一个 checkout 里 `git pull` + 重建。
+
+> 不想自己 clone？上面的[一键安装](#一键安装macos--linux--windows)会自动克隆到 `~/.deapth/app`。
+
+## 源码自构建（开发）
+
+环境要求：**Node.js ≥ 24**、**pnpm 11**、Git。不跑安装器，也不会往 `~/.deapth/runtime` 装东西 —— 直接从 checkout 运行。
 
 ```bash
 git clone https://github.com/AnyForge/deapth-agent.git
-cd deapth
+cd deapth-agent
 pnpm install
 pnpm build
 ```
@@ -199,25 +218,31 @@ node apps/deapth-tui/bin/deapth-tui.mjs
 pnpm gui:dev
 ```
 
-可以把 `deapth` 链接到 PATH：
+可选别名：
 
 ```bash
-pnpm --package=@deapth/deapth-cli link --global   # 或手动创建软链接
-# 也可以直接 alias
-alias deapth="node /path/to/deapth/apps/deapth-cli/bin/deapth.mjs"
+alias deapth="node /path/to/deapth-agent/apps/deapth-cli/bin/deapth.mjs"
 ```
 
 ## 桌面端（Deapth Desktop）
+
+已安装的桌面端：
+
+```bash
+deapth gui                      # 打开已安装的 Deapth Desktop（安装时带 --include-desktop）
+deapth install --desktop --cn   # 如尚未安装：本地构建并安装
+```
+
+从源码运行（开发）：
 
 ```bash
 pnpm install
 pnpm build
 pnpm gui:dev      # 等价于构建 deapth-gui 后执行 electron .
-# 仅构建桌面端：
-pnpm gui:build
+pnpm gui:build    # 仅构建桌面端
 ```
 
-打包与分发脚本位于仓根 `RELEASE.md` 与 `apps/deapth-gui/scripts/`。桌面端会自动启动并管理本地网关进程（见 [桌面端与网关](/zh/guide/gateway)）。
+打包与分发脚本位于 `apps/deapth-gui/scripts/` 与 `scripts/build-desktop.sh` / `build-desktop.ps1`。桌面端会自动启动并管理本地网关进程（见 [桌面端与网关](/zh/guide/gateway)）。
 
 ## 首次配置
 
@@ -228,7 +253,7 @@ deapth config show
 deapth model --list
 ```
 
-或在桌面端 **Settings → Models & Providers** 中添加提供商、填写 Base URL / 模型 / Key env var，并在 **Secrets & Env** 中添加对应密钥。
+或在桌面端 **Workbench → Models & Providers** 中添加提供商、填写 Base URL / 模型 / Key env var，并在 **Secrets & Env** 中添加对应密钥。
 
 最小配置示例（`~/.deapth/config.yaml`）：
 

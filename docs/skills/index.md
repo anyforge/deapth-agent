@@ -31,7 +31,7 @@ deapth skills manage '<json>'   # create/patch/write_file/remove_file/rename/del
 
 ## GUI CRUD
 
-**Settings → Skills**:
+**Workbench → Skills**:
 
 - **Upload skill ZIP**:
   - single skill (`SKILL.md` at root or `my-skill/SKILL.md`);
@@ -64,4 +64,4 @@ With `skills.project_discovery: true`, trusted roots in `states/skills-trust.jso
 
 ## Settings
 
-`skills.create_dir`, `skills.auto_load`, `skills.write_approval`, `skills.ledger`, `skills.project_discovery` (startup-time; restart gateway after changes).
+`skills.create_dir`, `skills.auto_load`, `skills.write_approval`, `skills.ledger`, `skills.project_discovery` (startup-time; restart gateway after changes — Workbench shows a **Restart required** banner).

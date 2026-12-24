@@ -66,5 +66,5 @@ Gateways 页支持配置远程网关：
 ## 状态栏与诊断
 
 - 左下状态栏显示当前网关类型（local/remote）和 `gateway vX`；
-- About & Diagnostics 提供复制诊断信息、运行 `deapth-cli doctor --json`、系统权限入口；
+- About & Diagnostics 提供复制诊断信息、运行 `deapth doctor --json`、系统权限入口；
 - 日志位于 `~/.deapth/logs/`。

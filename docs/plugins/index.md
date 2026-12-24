@@ -10,7 +10,7 @@ Enable rules: `plugins.disabled` wins; `kind: "model-provider"` defaults on; oth
 
 ## CRUD (GUI)
 
-**Settings → Plugins**:
+**Workbench → Plugins**:
 
 - Config: `plugins.enabled`, `plugins.disabled`, `plugins.clone_timeout_seconds`;
 - **Upload plugin ZIP**: single plugin, flat multiple plugins, UI plugin under `ui/<id>/`; manifest/entry validation, duplicate rejection, atomic write;

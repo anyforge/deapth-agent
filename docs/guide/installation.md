@@ -50,11 +50,7 @@ curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/
 curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.sh | sh -s -- --no-desktop --skip-computer-use
 ```
 
-From an existing checkout:
-
-```bash
-sh scripts/install.sh --include-desktop --cn
-```
+Already cloned the repository? See [Install from a local checkout](#install-from-a-local-checkout) below.
 
 Useful flags: `--home DIR` (DEAPTH_HOME, default `~/.deapth`), `--install-dir DIR` (default `$DEAPTH_HOME/app`), `--node-version 26.12.1`, `--use-system-node` (fallback when offline; requires system Node ≥ 24), `--skip-computer-use`, `--no-path`, `--no-pull`, `--repo-url URL`.
 
@@ -66,10 +62,9 @@ Useful flags: `--home DIR` (DEAPTH_HOME, default `~/.deapth`), `--install-dir DI
 
 # China mirrors
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.ps1))) -IncludeDesktop -Mirror cn
-
-# From an existing checkout
-powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -IncludeDesktop -Mirror cn
 ```
+
+Already cloned the repository? See [Install from a local checkout](#install-from-a-local-checkout) below.
 
 PowerShell flags: `-HomeDir DIR`, `-InstallDir DIR`, `-NodeVersion 26.12.1`, `-UseSystemNode`, `-SkipComputerUse`, `-NoPath`, `-NoPull`, `-RepoUrl URL`.
 
@@ -179,11 +174,35 @@ deapth update --no-desktop      # skip desktop rebuild
 
 > Locally built apps do not require an Apple Developer ID or Windows code-signing certificate. macOS local builds are ad-hoc signed for TCC stability; `--package` / `-Package` creates unsigned installers that require Developer ID/notarization (macOS) or Authenticode signing (Windows) before public distribution. See [Upgrade, Migration & Uninstall](/guide/upgrade-uninstall) for third-party dependency guidance.
 
-## Build from source
+## Install from a local checkout
+
+Already cloned (or copied) the repository? Run the installer from inside the checkout — it uses that directory as the source (no second clone) and still sets up the bundled runtime, the global command and the optional desktop app:
+
+```bash
+cd deapth-agent                      # your checkout
+
+# macOS / Linux
+sh scripts/install.sh --include-desktop
+sh scripts/install.sh --include-desktop --cn
+```
+
+```powershell
+# Windows (PowerShell)
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -IncludeDesktop
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -IncludeDesktop -Mirror cn
+```
+
+The installer downloads the bundled Node.js + pnpm into `~/.deapth/runtime`, runs `pnpm install` + `pnpm build` inside the checkout, runs `deapth install` to publish `~/.deapth/bin/deapth` (symlink `~/.local/bin/deapth`), installs the optional cua-driver and, with `--include-desktop`, builds and installs Deapth Desktop. `deapth update` later runs `git pull` + rebuild in this same checkout.
+
+> If you don't clone yourself, the one-click installer above clones into `~/.deapth/app`.
+
+## Build from source (development)
+
+Requirements: **Node.js ≥ 24**, **pnpm 11**, Git. No installer and nothing in `~/.deapth/runtime` — you run straight from the checkout.
 
 ```bash
 git clone https://github.com/AnyForge/deapth-agent.git
-cd deapth
+cd deapth-agent
 pnpm install
 pnpm build
 ```
@@ -202,10 +221,19 @@ pnpm gui:dev
 Optional alias:
 
 ```bash
-alias deapth="node /path/to/deapth/apps/deapth-cli/bin/deapth.mjs"
+alias deapth="node /path/to/deapth-agent/apps/deapth-cli/bin/deapth.mjs"
 ```
 
 ## Desktop (Deapth Desktop)
+
+Installed build:
+
+```bash
+deapth gui                      # launch the installed Deapth Desktop (from --include-desktop)
+deapth install --desktop --cn   # build & install it locally if not done yet
+```
+
+From source (development):
 
 ```bash
 pnpm install
@@ -214,7 +242,7 @@ pnpm gui:dev      # builds deapth-gui and runs electron .
 pnpm gui:build    # GUI build only
 ```
 
-See `RELEASE.md` and `apps/deapth-gui/scripts/` for packaging/distribution. The desktop app launches and supervises the local gateway automatically ([Desktop & Gateway](/guide/gateway)).
+Packaging/distribution scripts live in `apps/deapth-gui/scripts/` and `scripts/build-desktop.sh` / `build-desktop.ps1`. The desktop app launches and supervises the local gateway automatically ([Desktop & Gateway](/guide/gateway)).
 
 ## First configuration
 
@@ -225,7 +253,7 @@ deapth config show
 deapth model --list
 ```
 
-Or use **Settings → Models & Providers** and **Settings → Secrets & Env** in Desktop.
+Or use **Workbench → Models & Providers** to add a provider (Base URL / model / key env var) and **Secrets & Env** for the key.
 
 Minimal `~/.deapth/config.yaml`:
 

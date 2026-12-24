@@ -7,9 +7,9 @@ Deapth Agent is a local-first AI agent runtime written in TypeScript. It borrows
 ## Design principles
 
 1. **One kernel, multiple entry points** — Agent Loop, Tools, Memory, Skills, MCP, Cron and Gateway are independent of UI. CLI, TUI and Desktop are clients sharing the same gateway and session data.
-2. **Local-first, config is truth** — Settings live in `~/.deapth/config.yaml`; sessions, skills, memory, MCP, plugins and logs live under `~/.deapth`. No cloud-hosted dependency.
+2. **Local-first, config is truth** — Configuration lives in `~/.deapth/config.yaml`; sessions, skills, memory, MCP, plugins and logs live under `~/.deapth`. No cloud-hosted dependency.
 3. **Extension first** — Skills are Markdown files; MCP is standard protocol; plugins are plain Node ESM directories; providers are OpenAI-compatible adapters.
-4. **Real wiring** — Settings page controls actually feed runtime logic: compaction, vision analysis, budgets, approvals, timeouts, retries and tool concurrency.
+4. **Real wiring** — Workbench controls actually feed runtime logic: compaction, vision analysis, budgets, approvals, timeouts, retries and tool concurrency.
 5. **Control and observability** — Approval gates, secret isolation, tool toggles, Trace, Done summaries and diagnostics are first-class features.
 
 ## Architecture

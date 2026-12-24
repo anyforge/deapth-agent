@@ -6,7 +6,7 @@
 
 准备：
 - 工具集：`web`（`web_search` / `web_fetch`）、`file`、可选 `browser`；
-- 技能：安装检索/引用相关技能（Settings → Skills 在线检索，或 `deapth skills install`）；
+- 技能：安装检索/引用相关技能（Workbench → Skills 在线检索，或 `deapth skills install`）；
 - 规则：要求所有事实给出链接来源、无法确认时明确说明。
 
 提示词示例：
@@ -62,7 +62,7 @@ deapth --in /path/to/project run "先读 README 与目录结构，找到 <模块
 ## 5. 多步骤/多天任务：Workspace + 记忆 + Cron
 
 1. **Workspace** 按项目/主题隔离会话与产物；
-2. 把稳定事实写入 `memory` 或 `user`（Settings → Memory 卡片编辑，长期有效），临时上下文放 `transient`；
+2. 把稳定事实写入 `memory` 或 `user`（Workbench → Memory 卡片编辑，长期有效），临时上下文放 `transient`；
 3. 用 **Cron** 定期执行：
 
 ```text

@@ -14,7 +14,7 @@ Deapth 支持标准 MCP（Model Context Protocol）服务器，可把外部工�
 
 ## GUI 新建（粘贴 JSON）
 
-Settings → MCP Servers → **New MCP server · paste JSON**，解析器支持：
+Workbench → MCP Servers → **New MCP server · paste JSON**，解析器支持：
 
 1. 标准多服务器：
 ```json
@@ -58,7 +58,7 @@ Settings → MCP Servers → **New MCP server · paste JSON**，解析器支持�
 
 ## MCP 设置（超时与重试）
 
-Settings → MCP settings（写入 `config.yaml mcp.*`，热生效）：
+Workbench → MCP settings（写入 `config.yaml mcp.*`，热生效）：
 
 | 字段 | 说明 | 默认 |
 | --- | --- | --- |

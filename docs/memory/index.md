@@ -12,7 +12,7 @@ Deapth memory is layered persistent text storage for facts, user profile and sho
 
 ## GUI
 
-**Settings → Memory**: grouped cards with attached headers, multi-line add editor, inline card edit/delete, search. Settings: mode, entry max chars, archive on cleanup, transient enabled and TTL days — all hot-applied via `MemoryService.updateRuntimeConfig`.
+**Workbench → Memory**: grouped cards with attached headers, multi-line add editor, inline card edit/delete, search. Settings: mode, entry max chars, archive on cleanup, transient enabled and TTL days — all hot-applied via `MemoryService.updateRuntimeConfig`.
 
 ## CLI
 

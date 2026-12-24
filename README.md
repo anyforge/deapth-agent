@@ -8,15 +8,49 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" /></a>
+  <a href="https://github.com/AnyForge/deapth-agent/releases"><img alt="Release" src="https://img.shields.io/github/v/release/AnyForge/deapth-agent" /></a>
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A524-brightgreen.svg" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6.svg" />
   <a href="https://anyforge.github.io/deapth-agent/"><img alt="Docs" src="https://img.shields.io/badge/docs-VitePress-8b7cf6.svg" /></a>
 </p>
 
-Deapth is a **local-first AI agent runtime** built with TypeScript and the cordis kernel. One gateway powers three interfaces — **CLI**, **TUI**, and **Deapth Desktop (Electron + React)** — sharing the same sessions, configuration, skills, memory and plugins.
+Deapth is a **local-first AI agent runtime** built with TypeScript on the cordis kernel. One gateway powers three interfaces — **CLI**, **TUI**, and **Deapth Desktop (Electron + React)** — sharing the same sessions, configuration, skills, memory and plugins. Everything stays on your machine (`~/.deapth`).
 
 > **Slogan — 有多少人工，就有多少智能 / The more human craft you put in, the more intelligence you get.**  
 > Deapth treats intelligence as an engineering output: the more explicit models, skills, tools, rules, memory and workflows you author, the more capable and reliable your agent becomes.
+
+## Quick start
+
+One command installs Deapth (bundled Node.js + pnpm, the global `deapth` command, and Deapth Desktop). Only `git` and `curl`/`wget` are required — no system Node.js.
+
+```bash
+# macOS / Linux / WSL — CLI + TUI + local Deapth Desktop
+curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.sh | sh -s -- --include-desktop
+
+# China mirrors (npmmirror: npm / Node / Electron / electron-builder binaries)
+curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.sh | sh -s -- --include-desktop --cn
+```
+
+```powershell
+# Windows (PowerShell)
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.ps1))) -IncludeDesktop
+
+# China mirrors
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.ps1))) -IncludeDesktop -Mirror cn
+```
+
+Then, in a new terminal:
+
+```bash
+deapth setup                                 # pick a provider (DeepSeek / OpenAI / OpenRouter / …) and store your API key
+deapth                                       # interactive TUI
+deapth run "summarize this repository"       # one-shot run
+deapth gui                                   # open Deapth Desktop
+```
+
+The API key is written to `~/.deapth/.env` with mode `0600` and is never echoed back. You can also configure providers and keys visually in Desktop → **Workbench → Models & Providers / Secrets & Env**.
+
+> Prefer installing from a local checkout, or building from source yourself? See [Installation](#installation) below.
 
 ## Highlights
 
@@ -33,29 +67,82 @@ Deapth is a **local-first AI agent runtime** built with TypeScript and the cordi
 | **Security** | Approval modes (`manual` / `smart` / `off`), centralized Secrets & Env (write-only), tool toggles, path sandbox, audit logs |
 | **Desktop gateway lifecycle** | Health-probed single gateway per profile, stale/old gateway takeover, version handshake, crash respawn, remote gateways with probe, manual restart |
 
-## Quick install (one-click, macOS / Linux / Windows)
+## Installation
 
-The installer is **self-contained**: it downloads a private **bundled Node.js v26.12.1** and private **pnpm 11.28.5** into `~/.deapth/runtime/`, clones/updates Deapth into `~/.deapth/app`, builds it, publishes the global `deapth` command, and installs the optional `cua-driver` for Computer Use. System Node.js is **not required** (only `git` + `curl`/`wget`).
+Pick **one** of the three ways:
+
+| Way | Best for | What happens |
+| --- | --- | --- |
+| [One-click installer](#1-one-click-installer) | most users | clones Deapth into `~/.deapth/app`, bundles Node.js + pnpm, builds, publishes `deapth` |
+| [Install from a local checkout](#2-install-from-a-local-checkout) | you already cloned/copied the repo | uses **your** checkout as the source, same bundled runtime + global command |
+| [Build from source](#3-build-from-source-development) | development | Node.js ≥ 24 + pnpm 11, run straight from the checkout |
+
+### 1. One-click installer
+
+The installer is **self-contained**: it downloads a private **bundled Node.js v26.12.1** and private **pnpm 11.28.5** into `~/.deapth/runtime/`, clones/updates Deapth into `~/.deapth/app`, builds it, publishes the global `deapth` command, and installs the optional `cua-driver` for Computer Use.
 
 ```bash
-# macOS / Linux / WSL — CLI + TUI + local Deapth Desktop (no Apple Developer ID needed)
 curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.sh | sh -s -- --include-desktop
-
-# China mirrors (npmmirror: npm / Node / Electron / electron-builder binaries)
 curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.sh | sh -s -- --include-desktop --cn
 ```
 
 ```powershell
-# Windows PowerShell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.ps1))) -IncludeDesktop
-
-# China mirrors
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.ps1))) -IncludeDesktop -Mirror cn
 ```
 
 The installer is **interactive in a terminal**: ASCII banner → questions for install location, mirror (Auto / China / Global), local Desktop build `[Y/n]`, cua-driver `[Y/n]`, and provider setup `[Y/n]` (opens `deapth setup` with DeepSeek / OpenAI / OpenRouter / SiliconFlow / Groq / custom presets and stores the API key in `.env` 0600) → plan summary → numbered progress steps with spinner, timing, log (`~/.deapth/logs/install.log`) and final summary.
 
 Useful flags: `--yes/-y` / `-Yes` (accept defaults), `--non-interactive` / `-NonInteractive` (CI), `--no-setup` / `-NoSetup`, `--skip-computer-use` / `-SkipComputerUse`, `--no-desktop` / `-NoDesktop`, `--home DIR` / `-HomeDir DIR`, `--node-version VER`, `--verbose` / `-VerboseLog`.
+
+### 2. Install from a local checkout
+
+Already cloned (or copied) the repository? Run the installer from inside the checkout — it uses **that directory as the source** (no second clone) and still sets up the bundled runtime, the global command and the optional desktop app:
+
+```bash
+git clone https://github.com/AnyForge/deapth-agent.git
+cd deapth-agent
+
+# macOS / Linux
+sh scripts/install.sh --include-desktop
+sh scripts/install.sh --include-desktop --cn     # China mirrors
+```
+
+```powershell
+# Windows (PowerShell)
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -IncludeDesktop
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -IncludeDesktop -Mirror cn
+```
+
+This downloads the bundled Node.js + pnpm into `~/.deapth/runtime`, runs `pnpm install` + `pnpm build` in the checkout, runs `deapth install` to publish `~/.deapth/bin/deapth` (symlinked to `~/.local/bin/deapth`; Windows `%USERPROFILE%\.deapth\bin\deapth.cmd`), installs the optional cua-driver and, with `--include-desktop`, builds and installs Deapth Desktop. `deapth update` later pulls and rebuilds this same checkout.
+
+### 3. Build from source (development)
+
+Requirements: **Node.js ≥ 24**, **pnpm 11**, Git. Nothing is installed into `~/.deapth/runtime` — you run straight from the checkout.
+
+```bash
+git clone https://github.com/AnyForge/deapth-agent.git
+cd deapth-agent
+pnpm install
+pnpm build
+
+# CLI
+node apps/deapth-cli/bin/deapth.mjs --help
+
+# TUI
+node apps/deapth-tui/bin/deapth-tui.mjs
+
+# Desktop (build + launch Electron)
+pnpm gui:dev
+```
+
+Optional alias:
+
+```bash
+alias deapth="node /path/to/deapth-agent/apps/deapth-cli/bin/deapth.mjs"
+```
+
+Runtime data still lives in `~/.deapth`; configure a provider with `deapth setup` (or `node apps/deapth-cli/bin/deapth.mjs setup`).
 
 ### Install paths & layout
 
@@ -98,37 +185,11 @@ Installed into `~/.deapth/runtime/cua-driver` and linked as `~/.deapth/bin/cua-d
 - `--global`: official npm registry + `https://nodejs.org/dist`; default `auto` keeps existing npm/Electron config;
 - Override with `DEAPTH_NPM_REGISTRY`, `DEAPTH_NODE_MIRROR`, `DEAPTH_NODE_VERSION`, `ELECTRON_MIRROR`, `ELECTRON_BUILDER_BINARIES_MIRROR`, `DEAPTH_REPO_URL` / `--repo-url`, `DEAPTH_CUA_DRIVER_URL`, `DEAPTH_GITHUB_MIRROR`.
 
-See the [Installation guide](docs/guide/installation.md) for full details.
+See the [Installation guide](https://anyforge.github.io/deapth-agent/guide/installation) for full details.
 
-## Installation
+## Configuration
 
-One-click installer requirements: **git** + `curl`/`wget` (Node/pnpm are bundled). Source-build requirements: **Node.js ≥ 24**, **pnpm 11**, Git.
-
-```bash
-git clone https://github.com/AnyForge/deapth-agent.git
-cd deapth
-pnpm install
-pnpm build
-
-# CLI
-node apps/deapth-cli/bin/deapth.mjs --help
-
-# TUI
-node apps/deapth-tui/bin/deapth-tui.mjs
-
-# Desktop (build + launch Electron)
-pnpm gui:dev
-```
-
-Optional alias:
-
-```bash
-alias deapth="node /path/to/deapth/apps/deapth-cli/bin/deapth.mjs"
-```
-
-## Quickstart
-
-Minimal provider config in `~/.deapth/config.yaml`:
+Minimal provider config in `~/.deapth/config.yaml` (or just run `deapth setup`):
 
 ```yaml
 model:
@@ -145,12 +206,28 @@ DEEPSEEK_API_KEY=sk-...
 ```
 
 ```bash
-deapth run " summarize this repository "
-deapth                              # interactive TUI
-pnpm gui:dev                      # Deapth Desktop
+deapth run "summarize this repository"   # one-shot run
+deapth                                   # interactive TUI
+deapth gui                               # launch Deapth Desktop (installed app)
 ```
 
-Or configure visually in Desktop → **Settings → Models & Providers** / **Secrets & Env**.
+Or configure visually in Desktop → **Workbench → Models & Providers** / **Secrets & Env**.
+
+> LLM connection settings (base_url / key / temperature …) are read at gateway startup — after changing them in Workbench, use the **Restart required** banner or **Gateways → Restart gateway**. Most other settings apply immediately. Details: [Configuration](https://anyforge.github.io/deapth-agent/guide/configuration).
+
+## Common commands
+
+| Command | What it does |
+| --- | --- |
+| `deapth` | interactive TUI (spawns/reuses the local gateway) |
+| `deapth run "<prompt>"` | one-shot run |
+| `deapth gui` | open the installed Deapth Desktop |
+| `deapth setup` | provider + API key wizard |
+| `deapth config show` / `deapth config validate` | inspect / validate effective config |
+| `deapth doctor [--json]` | environment & health check |
+| `deapth update [--cn] [--no-desktop]` | `git pull` + install + build; auto-rebuilds Desktop if installed |
+| `deapth gateway status` | local gateway status |
+| `deapth computer-use status` | Computer Use driver status |
 
 ## Desktop Workbench
 
@@ -164,7 +241,22 @@ Gear icon opens a draggable/resizable Workbench with:
 - **Skills** — ZIP upload, built-in/custom market sources, grouped search, install with category, card grid;
 - **MCP Servers** — timeout/retry config, paste-JSON import, instance cards with Test/Enable/Delete;
 - **Plugins** — config, ZIP upload, online GitHub search, installed cards + UI plugin preview;
-- **Memory / Cron / Workspaces / Profiles / Gateways / About** — full management UIs.
+- **Memory / Cron / Workspaces / Profiles / Gateways / About & Diagnostics** — full management UIs, including **Check updates / Update now**.
+
+## Documentation
+
+Comprehensive bilingual docs live at **https://anyforge.github.io/deapth-agent/** (Chinese: `/zh/`), source in [`docs/`](docs/) (VitePress):
+
+```bash
+cd docs && npm install && npm run dev
+```
+
+Pushing `docs/**` to `main` triggers `.github/workflows/docs.yml` to deploy to GitHub Pages automatically.
+
+- [Installation](https://anyforge.github.io/deapth-agent/guide/installation) · [Quickstart](https://anyforge.github.io/deapth-agent/guide/quickstart) · [Configuration](https://anyforge.github.io/deapth-agent/guide/configuration)
+- [Models & Providers](https://anyforge.github.io/deapth-agent/guide/models) · [CLI](https://anyforge.github.io/deapth-agent/cli/) · [Deapth Desktop](https://anyforge.github.io/deapth-agent/gui/)
+- [Skills](https://anyforge.github.io/deapth-agent/skills/) · [MCP](https://anyforge.github.io/deapth-agent/mcp/) · [Plugins](https://anyforge.github.io/deapth-agent/plugins/)
+- 中文文档：[docs/zh](https://anyforge.github.io/deapth-agent/zh/)
 
 ## Repository layout
 
@@ -189,19 +281,6 @@ docs/                     VitePress documentation site (zh/en, GitHub Pages)
 scripts/                  installers, local desktop build, logo generation, gateway launcher
 testings/                 smoke tests, audits, benchmarks, test helpers
 ```
-
-## Documentation
-
-Comprehensive bilingual docs live in [`docs/`](docs/) (VitePress):
-
-```bash
-cd docs && npm install && npm run dev
-```
-
-Pushing `docs/**` to `main` triggers `.github/workflows/docs.yml` to deploy to GitHub Pages automatically. Localized quick links:
-
-- English docs (default): `docs/`（首页 `docs/index.md`）
-- 中文文档：`docs/zh/`
 
 ## Security
 

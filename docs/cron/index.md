@@ -8,7 +8,7 @@ Fields: `name`, `schedule` (cron or natural), `prompt`, `deliver`, `repeat`, `sk
 
 ## GUI form
 
-**Settings → Cron → New cron job** includes job name, schedule with presets, multi-line prompt, optional script, deliver, repeat, skills, toolsets, context from sessions, workdir, timezone, wrap response, and options (catch up, continuity, attach, pin model, no agent). Editing refills all fields.
+**Workbench → Cron → New cron job** includes job name, schedule with presets, multi-line prompt, optional script, deliver, repeat, skills, toolsets, context from sessions, workdir, timezone, wrap response, and options (catch up, continuity, attach, pin model, no agent). Editing refills all fields.
 
 ## Executions
 

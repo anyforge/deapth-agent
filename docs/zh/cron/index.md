@@ -19,7 +19,7 @@ Cron 让 Agent 按计划自动执行任务，并将每次执行记录与输出�
 
 ## GUI 创建（Hermes 风格完整表单）
 
-Settings → Cron → New cron job：
+Workbench → Cron → New cron job：
 
 - Job name、Schedule（带快捷预设：每小时、每 2 小时、每天 9 点、工作日、每周、每天 18:30）；
 - Prompt 多行编辑器、Script（可选）；
@@ -62,7 +62,7 @@ cron:
   oneshot_grace_seconds: 120
 ```
 
-Settings → Cron scheduler settings 修改后会热应用（tick interval 变化会重建定时器）。
+Workbench → Cron scheduler settings 修改后会热应用（tick interval 变化会重建定时器）。
 
 ## 存储
 

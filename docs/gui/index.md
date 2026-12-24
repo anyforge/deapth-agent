@@ -5,10 +5,14 @@ Deapth Desktop is an Electron + React client sharing the same gateway, sessions,
 ## Install & launch
 
 ```bash
+deapth gui        # opens the installed Deapth Desktop (after install.sh --include-desktop)
+deapth install --desktop --cn   # build & install the desktop app locally (if not done yet)
+
+# From a source checkout (development)
 pnpm install
 pnpm build
-pnpm gui:dev
-pnpm gui:build
+pnpm gui:dev      # builds deapth-gui and launches Electron
+pnpm gui:build    # GUI build only
 ```
 
 It launches/reuses the local gateway automatically; see [Desktop & Gateway](/guide/gateway).

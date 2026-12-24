@@ -4,21 +4,55 @@
 
 <h1 align="center">Deapth · 深渊</h1>
 
-<p align="center"><b>有多少人工，就有多少智能</b></p>
+<p align="center"><b>有多少人工，就有多少智能</b><br/><b>The more human craft you put in, the more intelligence you get.</b></p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" /></a>
+  <a href="https://github.com/AnyForge/deapth-agent/releases"><img alt="Release" src="https://img.shields.io/github/v/release/AnyForge/deapth-agent" /></a>
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A524-brightgreen.svg" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6.svg" />
   <a href="https://anyforge.github.io/deapth-agent/"><img alt="Docs" src="https://img.shields.io/badge/docs-VitePress-8b7cf6.svg" /></a>
 </p>
 
-Deapth（深渊）是一个基于 TypeScript 与 cordis 内核构建的 **本地优先 AI 智能体运行时**。一个网关驱动三种界面 —— **CLI、TUI、Deapth Desktop（Electron + React）**，共享同一套会话、配置、技能、记忆与插件。
+Deapth（深渊）是一个基于 TypeScript 与 cordis 内核构建的 **本地优先 AI 智能体运行时**。一个网关驱动三种界面 —— **CLI、TUI、Deapth Desktop（Electron + React）**，共享同一套会话、配置、技能、记忆与插件。所有数据都在你自己的机器上（`~/.deapth`）。
 
 > **宣传语：有多少人工，就有多少智能。**  
 > 智能不是凭空产生的：你为智能体写下的每一份模型配置、技能、工具、规则、记忆和工作流，都会转化成它真实可用的能力。
 
 > English README: [README.md](README.md)
+
+## 快速开始
+
+一条命令即可安装 Deapth（内置 Node.js + pnpm、全局 `deapth` 命令，以及 Deapth Desktop）。只需要 `git` 和 `curl`/`wget`，不需要系统预装 Node.js。
+
+```bash
+# macOS / Linux / WSL —— CLI + TUI + 本地自构建 Deapth Desktop
+curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.sh | sh -s -- --include-desktop
+
+# 国内镜像（npmmirror：npm / Node / Electron / electron-builder 二进制）
+curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.sh | sh -s -- --include-desktop --cn
+```
+
+```powershell
+# Windows（PowerShell）
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.ps1))) -IncludeDesktop
+
+# 国内镜像
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.ps1))) -IncludeDesktop -Mirror cn
+```
+
+然后在**新开的终端**里：
+
+```bash
+deapth setup                                 # 选择模型提供商（DeepSeek / OpenAI / OpenRouter …）并保存 API Key
+deapth                                       # 进入交互式 TUI
+deapth run "总结这个仓库"                     # 一次性运行
+deapth gui                                   # 打开 Deapth Desktop
+```
+
+API Key 会写入 `~/.deapth/.env`（权限 `0600`），界面永远不会回显。也可以在桌面端 **Workbench → Models & Providers / Secrets & Env** 里图形化配置。
+
+> 想自己 clone 仓库再安装，或者直接从源码构建？见下方[安装](#安装)。
 
 ## 核心亮点
 
@@ -35,55 +69,62 @@ Deapth（深渊）是一个基于 TypeScript 与 cordis 内核构建的 **本地
 | **安全** | 审批模式（manual/smart/off）、Secrets & Env 集中管理（写后不回显）、工具开关、路径沙箱、审计日志 |
 | **桌面端与网关** | 同 Profile 单网关；启动真实握手探测；旧/失联网关自动接管；版本握手；崩溃自动拉起；远程网关探测；手动重启 |
 
-## 一键安装（macOS / Linux / Windows）
+## 安装
+
+三种方式选**一种**：
+
+| 方式 | 适合谁 | 做了什么 |
+| --- | --- | --- |
+| [一键安装](#1-一键安装) | 大多数用户 | 把 Deapth clone 到 `~/.deapth/app`，内置 Node.js + pnpm，构建并发布全局 `deapth` |
+| [本地 checkout 安装](#2-本地-checkout-安装) | 已经 clone / 拷贝了仓库 | 以**你的**目录作为源码，同样安装内置运行时与全局命令 |
+| [源码自构建](#3-源码自构建开发) | 开发 | 需要 Node.js ≥ 24 + pnpm 11，直接从 checkout 运行 |
+
+### 1. 一键安装
+
+安装器是**自包含**的：会把**内置 Node.js v26.12.1** 与私有 **pnpm 11.28.5** 下载到 `~/.deapth/runtime/`，克隆/更新源码到 `~/.deapth/app` 并构建，发布全局 `deapth` 命令，并安装可选的 `cua-driver`（Computer Use）。
 
 ```bash
-# macOS / Linux / WSL —— 安装 CLI + TUI 并在本地自构建 Deapth Desktop（无需 Apple Developer ID）
 curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.sh | sh -s -- --include-desktop
-
-# 国内镜像（npmmirror：npm / Electron / electron-builder 二进制）
 curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.sh | sh -s -- --include-desktop --cn
 ```
 
 ```powershell
-# Windows PowerShell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.ps1))) -IncludeDesktop
-
-# 国内镜像
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.ps1))) -IncludeDesktop -Mirror cn
 ```
 
-一键安装只需要 **git** + `curl`/`wget`（Node.js 与 pnpm 由安装器自带）；源码构建需要 **Node.js ≥ 24**、**pnpm 11**、Git。
+在终端中是**交互式向导**：ASCII Logo → 依次询问安装位置、镜像（Auto / China / Global）、是否本地构建 Desktop `[Y/n]`、是否安装 cua-driver `[Y/n]`、是否配置模型提供商 `[Y/n]`（调用 `deapth setup`，内置 DeepSeek / OpenAI / OpenRouter / SiliconFlow / Groq / 自定义预设，API Key 写入 `.env` 权限 0600）→ 计划摘要 → 带 spinner、耗时、日志（`~/.deapth/logs/install.log`）的编号步骤 → 最终摘要与下一步命令。
 
-### 本地自构建 Deapth Desktop
+常用参数：`--yes/-y` / `-Yes`（接受默认）、`--non-interactive` / `-NonInteractive`（CI）、`--no-setup` / `-NoSetup`、`--skip-computer-use` / `-SkipComputerUse`、`--no-desktop` / `-NoDesktop`、`--home DIR` / `-HomeDir DIR`、`--node-version VER`、`--verbose` / `-VerboseLog`。
 
-```bash
-# macOS / Linux
-sh scripts/build-desktop.sh [--cn] [--package]
-# Windows
-powershell -ExecutionPolicy Bypass -File .\scripts\build-desktop.ps1 [-Mirror cn] [-Package]
-# 或通过 CLI
-deapth install --desktop --cn
-deapth update            # 如果已安装桌面端（~/.deapth/desktop-installed.json），自动重建
-```
+### 2. 本地 checkout 安装
 
-本地安装位置：macOS `~/Applications/Deapth.app`（+ `~/.deapth/bin/deapth-desktop`），Linux `~/.local/opt/deapth-desktop/`（+ `~/.local/bin/deapth-desktop`），Windows `%LOCALAPPDATA%\Programs\Deapth\`（+ 开始菜单快捷方式与 `~/.deapth/bin/deapth-desktop.cmd`）。
-
-### 镜像源
-
-- `--cn` / `-Mirror cn`：npm `https://registry.npmmirror.com`、Electron `https://npmmirror.com/mirrors/electron/`、electron-builder 二进制 `https://npmmirror.com/mirrors/electron-builder-binaries/`；
-- `--global`：强制官方 npm registry；默认 `auto` 保留已有 npm/Electron 配置；
-- 可用环境变量单独覆盖：`DEAPTH_NPM_REGISTRY`、`ELECTRON_MIRROR`、`ELECTRON_BUILDER_BINARIES_MIRROR`、`DEAPTH_REPO_URL` / `--repo-url`（Git 镜像/代理）；Node 24+ 下载镜像示例：`https://npmmirror.com/mirrors/node/`。
-
-完整说明见 [安装指南](docs/zh/guide/installation.md)。
-
-## 安装
-
-一键安装环境要求：**git** + `curl`/`wget`（内置 Node/pnpm）；源码构建要求：**Node.js ≥ 24**、**pnpm 11**、Git。
+已经 clone（或拷贝）了仓库？在仓库目录内运行安装脚本即可 —— 它会直接用**当前目录作为源码**（不会再 clone），同样准备好内置运行时、全局命令和可选的桌面端：
 
 ```bash
 git clone https://github.com/AnyForge/deapth-agent.git
-cd deapth
+cd deapth-agent
+
+# macOS / Linux
+sh scripts/install.sh --include-desktop
+sh scripts/install.sh --include-desktop --cn     # 国内镜像
+```
+
+```powershell
+# Windows（PowerShell）
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -IncludeDesktop
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -IncludeDesktop -Mirror cn
+```
+
+这会把内置 Node.js + pnpm 下载到 `~/.deapth/runtime`，在 checkout 内执行 `pnpm install` + `pnpm build`，运行 `deapth install` 发布 `~/.deapth/bin/deapth`（软链到 `~/.local/bin/deapth`；Windows 为 `%USERPROFILE%\.deapth\bin\deapth.cmd`），安装可选的 cua-driver；带 `--include-desktop` 时还会本地构建并安装 Deapth Desktop。之后的 `deapth update` 会在同一个 checkout 里 `git pull` + 重建。
+
+### 3. 源码自构建（开发）
+
+环境要求：**Node.js ≥ 24**、**pnpm 11**、Git。不会往 `~/.deapth/runtime` 装任何东西，直接从仓库运行。
+
+```bash
+git clone https://github.com/AnyForge/deapth-agent.git
+cd deapth-agent
 pnpm install
 pnpm build
 
@@ -100,127 +141,10 @@ pnpm gui:dev
 可选别名：
 
 ```bash
-alias deapth="node /path/to/deapth/apps/deapth-cli/bin/deapth.mjs"
+alias deapth="node /path/to/deapth-agent/apps/deapth-cli/bin/deapth.mjs"
 ```
 
-## 快速开始
-
-在 `~/.deapth/config.yaml` 写入最小配置：
-
-```yaml
-model:
-  provider: deepseek
-  model: deepseek-chat
-  base_url: https://api.deepseek.com/v1
-  key_env: DEEPSEEK_API_KEY
-```
-
-在 `~/.deapth/.env` 写入密钥（权限 0600，界面按需读取/写后不回显）：
-
-```bash
-DEEPSEEK_API_KEY=sk-...
-```
-
-```bash
-deapth run "总结这个仓库"
-deapth                              # 进入交互式 TUI
-pnpm gui:dev                      # 启动 Deapth Desktop
-```
-
-也可以在桌面端 **Settings → Models & Providers / Secrets & Env** 图形化配置。
-
-## Desktop Workbench
-
-右上角齿轮打开可拖动、可缩放的 Workbench：
-
-- **Appearance**：主题、强调色、密度、毛玻璃效果、聊天背景图透明度；
-- **Models & Providers**：提供商增删改、参数编辑、连接测试、模型自动检测、能力持久化；
-- **Secrets & Env**：集中管理 `.env`/环境变量，支持 Edit / Delete；
-- **Agents & Tools**：运行时限制/重试/超时、Delegation 配置、审批与工具开关；
-- **Voice**：本地语音 CLI 或 OpenAI/Groq/SiliconFlow/DashScope 预设、状态检查、Test TTS；
-- **Skills**：ZIP 上传、内置/自定义市场源、分组检索、按分类安装、卡片展示；
-- **MCP Servers**：超时/重试配置、JSON 粘贴导入、卡片 Test/Enable/Delete；
-- **Plugins**：配置、ZIP 上传、在线检索、已安装卡片与 UI 插件预览；
-- **Memory / Cron / Workspaces / Profiles / Gateways / About**：完整管理界面。
-
-## 仓库结构
-
-```
-vendor/                 cordis 内核与运行时依赖
-packages/               核心服务：
-  boot/app-boot           配置加载与服务装配
-  core/agent-loop         Agent 循环、压缩、子代理
-  core/memory             分层记忆与本体
-  core/skills             技能目录与市场源
-  core/approval           审批门与 guardian
-  core/tools              工具注册、并行、超时
-  core/cron               定时调度与执行审计
-  gateway/gateway         网关 RPC 与会话流式事件
-  llm/...                 模型适配器
-  tools/builtin-tools     文件/Shell/Web/媒体/技能/记忆工具
-apps/
-  deapth-cli                命令行
-  deapth-tui                Ink TUI
-  deapth-gui                Electron + React 桌面端
-docs/                     VitePress 文档站（中英双语，GitHub Pages）
-scripts/                  安装器、本地桌面构建、logo 生成、网关启动入口
-testings/                 冒烟测试、审计、基准与测试辅助脚本
-```
-
-## 文档
-
-完整中英双语文档位于 [`docs/`](docs/)（VitePress）；默认英文主站为 `docs/`，中文文档位于 `docs/zh/`：
-
-```bash
-cd docs && npm install && npm run dev
-```
-
-推送 `docs/**` 到 `main` 分支后，`.github/workflows/docs.yml` 会自动构建并部署到 GitHub Pages。文档覆盖产品介绍、安装配置、模型与提供商、工作区/Profile、桌面端与网关、安全审批、CLI/TUI/GUI、技能、MCP、插件（含开发教程）、Cron、记忆、配置/RPC 参考、架构开发与 FAQ。
-
-## 安全
-
-- 审批门 `manual` / `smart` / `off`，审批超时、无人值守 cron 策略、连续拒绝熔断；
-- Secrets 存于 Profile `.env`（0600），列表不回显值，只有显式 Edit 才读取当前值；
-- `skills.write_approval` 让 `skill_manage` 写操作走审批门；ZIP 上传校验路径穿越/大小/重名；
-- 桌面端接管网关前校验进程身份，不误杀其他进程；
-- 日志/诊断脱敏，审批与工具调用可审计。
-
-## 许可证
-
-Deapth 采用 **Apache License 2.0** 开源，详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
-
-第三方组件保留各自许可证（例如 `vendor/` 下 cordis 运行时组件为 MIT License）。
-
-## 参考应用
-
-Deapth 的产品结构与工程实践参考了成熟开源智能体项目的经验，尤其是：
-
-- **Hermes Agent** —— https://github.com/NousResearch/hermes-agent
-- **DeepSeek Harness（DSH）** —— https://github.com/deepseek-ai/deepseek-harness
-
-Deapth 是独立实现，与 Hermes、DeepSeek Harness 项目无隶属或背书关系；其许可证与声明归各自项目所有。## 一键安装（macOS / Linux / Windows）
-
-安装器是**自包含**的：会把**内置 Node.js v26.12.1** 与私有 **pnpm 11.28.5** 下载到 `~/.deapth/runtime/`，克隆/更新源码到 `~/.deapth/app` 并构建，发布全局 `deapth` 命令，并安装可选的 `cua-driver`（Computer Use）。**不要求系统预装 Node.js**（只需要 `git` 与 `curl`/`wget`）。
-
-```bash
-# macOS / Linux / WSL —— CLI + TUI + 本地自构建 Deapth Desktop（无需 Apple Developer ID）
-curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.sh | sh -s -- --include-desktop
-
-# 国内镜像（npmmirror：npm / Node / Electron / electron-builder 二进制）
-curl -fsSL https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.sh | sh -s -- --include-desktop --cn
-```
-
-```powershell
-# Windows PowerShell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.ps1))) -IncludeDesktop
-
-# 国内镜像
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AnyForge/deapth-agent/main/scripts/install.ps1))) -IncludeDesktop -Mirror cn
-```
-
-在终端中是**交互式向导**：ASCII Logo → 依次询问安装位置、镜像（Auto / China / Global）、是否本地构建 Desktop `[Y/n]`、是否安装 cua-driver `[Y/n]`、是否配置模型提供商 `[Y/n]`（调用 `deapth setup`，内置 DeepSeek / OpenAI / OpenRouter / SiliconFlow / Groq / 自定义预设，API Key 写入 `.env` 权限 0600）→ 计划摘要 → 带 spinner、耗时、日志（`~/.deapth/logs/install.log`）的编号步骤 → 最终摘要与下一步命令。
-
-常用参数：`--yes/-y` / `-Yes`（接受默认）、`--non-interactive` / `-NonInteractive`（CI）、`--no-setup` / `-NoSetup`、`--skip-computer-use` / `-SkipComputerUse`、`--no-desktop` / `-NoDesktop`、`--home DIR` / `-HomeDir DIR`、`--node-version VER`、`--verbose` / `-VerboseLog`。
+数据仍然在 `~/.deapth`；配置 provider 用 `deapth setup`（或 `node apps/deapth-cli/bin/deapth.mjs setup`）。
 
 ### 安装路径与目录结构
 
@@ -263,37 +187,11 @@ deapth update            # 已安装桌面端时自动重建（~/.deapth/desktop
 - `--global`：官方 npm registry + `https://nodejs.org/dist`；默认 `auto` 保留已有 npm/Electron 配置；
 - 可用环境变量覆盖：`DEAPTH_NPM_REGISTRY`、`DEAPTH_NODE_MIRROR`、`DEAPTH_NODE_VERSION`、`ELECTRON_MIRROR`、`ELECTRON_BUILDER_BINARIES_MIRROR`、`DEAPTH_REPO_URL` / `--repo-url`、`DEAPTH_CUA_DRIVER_URL`、`DEAPTH_GITHUB_MIRROR`。
 
-完整说明见 [安装指南](docs/zh/guide/installation.md)。
+完整说明见 [安装指南](https://anyforge.github.io/deapth-agent/zh/guide/installation)。
 
-## 安装
+## 配置
 
-环境要求：**Node.js ≥ 24**、**pnpm 11**、Git。
-
-```bash
-git clone https://github.com/AnyForge/deapth-agent.git
-cd deapth
-pnpm install
-pnpm build
-
-# CLI
-node apps/deapth-cli/bin/deapth.mjs --help
-
-# TUI
-node apps/deapth-tui/bin/deapth-tui.mjs
-
-# 桌面端（构建并启动 Electron）
-pnpm gui:dev
-```
-
-可选别名：
-
-```bash
-alias deapth="node /path/to/deapth/apps/deapth-cli/bin/deapth.mjs"
-```
-
-## 快速开始
-
-在 `~/.deapth/config.yaml` 写入最小配置：
+在 `~/.deapth/config.yaml` 写入最小配置（或者直接跑 `deapth setup`）：
 
 ```yaml
 model:
@@ -310,12 +208,28 @@ DEEPSEEK_API_KEY=sk-...
 ```
 
 ```bash
-deapth run "总结这个仓库"
-deapth                              # 进入交互式 TUI
-pnpm gui:dev                      # 启动 Deapth Desktop
+deapth run "总结这个仓库"                 # 一次性运行
+deapth                                   # 进入交互式 TUI
+deapth gui                               # 打开已安装的 Deapth Desktop
 ```
 
-也可以在桌面端 **Settings → Models & Providers / Secrets & Env** 图形化配置。
+也可以在桌面端 **Workbench → Models & Providers / Secrets & Env** 图形化配置。
+
+> LLM 连接参数（base_url / key / temperature 等）在网关启动时读取 —— 在 Workbench 改完后会出现 **Restart required** 横幅，或到 **Gateways → Restart gateway** 重启；其余大多数设置保存即生效。详见[配置说明](https://anyforge.github.io/deapth-agent/zh/guide/configuration)。
+
+## 常用命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `deapth` | 交互式 TUI（启动/复用本地网关） |
+| `deapth run "<prompt>"` | 一次性运行 |
+| `deapth gui` | 打开已安装的 Deapth Desktop |
+| `deapth setup` | 提供商 + API Key 向导 |
+| `deapth config show` / `deapth config validate` | 查看 / 校验生效配置 |
+| `deapth doctor [--json]` | 环境与健康检查 |
+| `deapth update [--cn] [--no-desktop]` | `git pull` + 安装 + 构建；已装桌面端时自动重建 |
+| `deapth gateway status` | 本地网关状态 |
+| `deapth computer-use status` | Computer Use 驱动状态 |
 
 ## Desktop Workbench
 
@@ -329,7 +243,22 @@ pnpm gui:dev                      # 启动 Deapth Desktop
 - **Skills**：ZIP 上传、内置/自定义市场源、分组检索、按分类安装、卡片展示；
 - **MCP Servers**：超时/重试配置、JSON 粘贴导入、卡片 Test/Enable/Delete；
 - **Plugins**：配置、ZIP 上传、在线检索、已安装卡片与 UI 插件预览；
-- **Memory / Cron / Workspaces / Profiles / Gateways / About**：完整管理界面。
+- **Memory / Cron / Workspaces / Profiles / Gateways / About & Diagnostics**：完整管理界面，含 **Check updates / Update now**。
+
+## 文档
+
+完整中英双语文档位于 **https://anyforge.github.io/deapth-agent/**（中文：`/zh/`），源码在 [`docs/`](docs/)（VitePress）：
+
+```bash
+cd docs && npm install && npm run dev
+```
+
+推送 `docs/**` 到 `main` 分支后，`.github/workflows/docs.yml` 会自动构建并部署到 GitHub Pages。
+
+- [安装指南](https://anyforge.github.io/deapth-agent/zh/guide/installation) · [快速开始](https://anyforge.github.io/deapth-agent/zh/guide/quickstart) · [配置](https://anyforge.github.io/deapth-agent/zh/guide/configuration)
+- [模型与提供商](https://anyforge.github.io/deapth-agent/zh/guide/models) · [CLI](https://anyforge.github.io/deapth-agent/zh/cli/) · [Deapth Desktop](https://anyforge.github.io/deapth-agent/zh/gui/)
+- [技能](https://anyforge.github.io/deapth-agent/zh/skills/) · [MCP](https://anyforge.github.io/deapth-agent/zh/mcp/) · [插件](https://anyforge.github.io/deapth-agent/zh/plugins/)
+- English docs: [docs](https://anyforge.github.io/deapth-agent/)
 
 ## 仓库结构
 
@@ -354,16 +283,6 @@ docs/                     VitePress 文档站（中英双语，GitHub Pages）
 scripts/                  安装器、本地桌面构建、logo 生成、网关启动入口
 testings/                 冒烟测试、审计、基准与测试辅助脚本
 ```
-
-## 文档
-
-完整中英双语文档位于 [`docs/`](docs/)（VitePress）；默认英文主站为 `docs/`，中文文档位于 `docs/zh/`：
-
-```bash
-cd docs && npm install && npm run dev
-```
-
-推送 `docs/**` 到 `main` 分支后，`.github/workflows/docs.yml` 会自动构建并部署到 GitHub Pages。文档覆盖产品介绍、安装配置、模型与提供商、工作区/Profile、桌面端与网关、安全审批、CLI/TUI/GUI、技能、MCP、插件（含开发教程）、Cron、记忆、配置/RPC 参考、架构开发与 FAQ。
 
 ## 安全
 

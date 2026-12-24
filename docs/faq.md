@@ -8,11 +8,19 @@ Desktop automatically probes and takes over old/unresponsive gateways. If it sti
 
 1. Check current provider/model and credentials in Models & Providers;
 2. Run **Test** and **Test runtime**; verify Base URL and key env;
-3. Check About → Diagnostics and `~/.deapth/logs/`.
+3. Check About & Diagnostics and `~/.deapth/logs/`.
 
-## Settings changed but no effect?
+## I changed a setting — why didn't it take effect?
 
-Most settings hot-apply (models/capabilities, tools, approvals, memory, cron, MCP, voice). Startup-only settings: `skills.create_dir / auto_load / write_approval / project_discovery`, `plugins.enabled/disabled`. Profile switches require restarting Desktop so the gateway binds to the new home.
+Most settings hot-apply immediately (approvals, tools, agent loop limits, retries, delegation, memory, cron, MCP, skill-market sources, model name/vision/context window, voice).
+
+**Restart-only settings** (the LLM adapters / startup wiring are built once at gateway boot):
+
+- LLM connection parameters: `model.base_url`, `api_key`, `key_env`, `models`, `temperature`, `top_p`, `max_tokens`, `reasoning_effort`, headers / `extra_body`, `fallback`, `credential_pool`, `model_providers.*`, and `llm.api_timeout_seconds` / `streaming_idle_timeout_seconds` / `credential_cooldown_*`;
+- `skills.create_dir / auto_load / write_approval / project_discovery`, `plugins.enabled/disabled`, `terminal.*`;
+- switching the active Profile (restart Desktop so the gateway binds to the new home).
+
+When a restart-only setting differs from what the running gateway booted with, the Workbench shows a **Restart required** banner with a **Restart gateway** button. `model.test` still works without a restart (it reads config from disk). See [Configuration](/guide/configuration#hot-reload-vs-restart).
 
 ## Vision analysis unavailable
 
