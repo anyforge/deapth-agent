@@ -111,6 +111,9 @@
       "path": "../../llm/llm-openai"
     },
     {
+      "path": "../../llm/llm-native"
+    },
+    {
       "path": "../../persistence/session-persistence"
     },
     {
