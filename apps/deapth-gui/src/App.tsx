@@ -2649,15 +2649,6 @@ export default function App() {
               <button className="head-btn" title="Refresh sessions" aria-label="Refresh sessions" onClick={() => void refreshSessions()}>↻</button>
             </div>
             <div className="history-scroll">
-              {creatingGroup && (
-                <div className="group-edit">
-                  <span className="gdot" style={{ background: newGroupColor }} />
-                  <input autoFocus value={newGroupName} placeholder="Group name…" maxLength={24} onChange={e => setNewGroupName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addGroup(); if (e.key === 'Escape') { setCreatingGroup(false); setNewGroupName('') } }} />
-                  <div className="swatches">{GROUP_COLORS.map(c => <span key={c} className={`sw ${newGroupColor === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setNewGroupColor(c)} />)}</div>
-                  <button className="btn primary" style={{ height: 24, padding: '0 8px' }} onClick={addGroup}>Add</button>
-                  <button className="btn" style={{ height: 24, padding: '0 7px' }} onClick={() => { setCreatingGroup(false); setNewGroupName('') }}>✕</button>
-                </div>
-              )}
               {creatingGroup === false && filtered.length === 0 && (
                 <div className="empty-hint">{(search.trim() || filterPinned || filterWorkspace) ? T('noMatchingSessions') : T('noSessions')}</div>
               )}
@@ -2670,6 +2661,24 @@ export default function App() {
                   onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOverZone(z => z === 'pinned' ? null : z) }}
                   onDrop={e => { e.preventDefault(); setDragOverZone(null); const id = dragSessionId || e.dataTransfer.getData('text/plain'); if (id) moveSessionToOrg(id, 'pinned'); setDragSessionId(null) }}>
                   {pinnedList.length ? pinnedList.map(renderSessionRow) : <div className="group-empty">{search.trim() ? 'No matches' : 'Drag a session here to pin it'}</div>}
+                </div>
+              )}
+              {!filterPinned && creatingGroup && (
+                <div className="gcard">
+                  <div className="gcard-head">
+                    <span className="gdot" style={{ background: newGroupColor }} />
+                    <span className="gcard-title">New group</span>
+                    <button className="gcard-x" title="Close" onClick={() => { setCreatingGroup(false); setNewGroupName('') }}>×</button>
+                  </div>
+                  <input className="gcard-input" autoFocus value={newGroupName} placeholder="Group name…" maxLength={24} onChange={e => setNewGroupName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addGroup(); if (e.key === 'Escape') { setCreatingGroup(false); setNewGroupName('') } }} />
+                  <div className="gcard-row">
+                    <span className="gcard-label">Color</span>
+                    <div className="gcard-swatches">{GROUP_COLORS.map(c => <span key={c} className={`gsw ${newGroupColor === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setNewGroupColor(c)} />)}</div>
+                  </div>
+                  <div className="gcard-actions">
+                    <button className="btn gcard-btn" onClick={() => { setCreatingGroup(false); setNewGroupName('') }}>Cancel</button>
+                    <button className="btn primary gcard-btn" disabled={!newGroupName.trim()} onClick={addGroup}>Create</button>
+                  </div>
                 </div>
               )}
               {!filterPinned && visibleGroupViews.map(({ g, list }) => (
@@ -2692,11 +2701,21 @@ export default function App() {
                     </span>
                   </div>
                   {editingGroupId === g.id && (
-                    <div className="group-edit">
-                      <input autoFocus value={editGroupName} maxLength={24} onChange={e => setEditGroupName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveGroupEdit(g.id); if (e.key === 'Escape') setEditingGroupId(null) }} />
-                      <div className="swatches">{GROUP_COLORS.map(c => <span key={c} className={`sw ${editGroupColor === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setEditGroupColor(c)} />)}</div>
-                      <button className="btn primary" style={{ height: 24, padding: '0 8px' }} onClick={() => saveGroupEdit(g.id)}>Save</button>
-                      <button className="btn" style={{ height: 24, padding: '0 7px' }} onClick={() => setEditingGroupId(null)}>✕</button>
+                    <div className="gcard">
+                      <div className="gcard-head">
+                        <span className="gdot" style={{ background: editGroupColor }} />
+                        <span className="gcard-title">Edit group</span>
+                        <button className="gcard-x" title="Close" onClick={() => setEditingGroupId(null)}>×</button>
+                      </div>
+                      <input className="gcard-input" autoFocus value={editGroupName} placeholder="Group name…" maxLength={24} onChange={e => setEditGroupName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveGroupEdit(g.id); if (e.key === 'Escape') setEditingGroupId(null) }} />
+                      <div className="gcard-row">
+                        <span className="gcard-label">Color</span>
+                        <div className="gcard-swatches">{GROUP_COLORS.map(c => <span key={c} className={`gsw ${editGroupColor === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setEditGroupColor(c)} />)}</div>
+                      </div>
+                      <div className="gcard-actions">
+                        <button className="btn gcard-btn" onClick={() => setEditingGroupId(null)}>Cancel</button>
+                        <button className="btn primary gcard-btn" disabled={!editGroupName.trim()} onClick={() => saveGroupEdit(g.id)}>Save</button>
+                      </div>
                     </div>
                   )}
                   {!g.collapsed && (
