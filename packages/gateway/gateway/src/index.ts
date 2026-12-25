@@ -28,7 +28,7 @@ import { createInterface } from 'node:readline'
 import { parse as parseYaml, parseDocument } from 'yaml'
 import { createHash, randomBytes } from 'node:crypto'
 import { exec as execCb } from 'node:child_process'
-import { isAbsolute, basename, dirname, join, resolve } from 'node:path'
+import { isAbsolute, basename, dirname, join, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
@@ -3737,8 +3737,14 @@ export class GatewayService extends Service {
         if (fileAttachments.length) {
           const artifactDir = (session.header as unknown as { artifactDir?: string }).artifactDir
           const refs: string[] = []
+          const uploadsDir = resolve(String(this.ctx.paste.artifactsDir(artifactDir)), 'uploads')
           for (const f of fileAttachments) {
             try {
+              // Already staged in this workspace's uploads (GUI stages on attach via file.attach) — reference in place.
+              if (f.path === uploadsDir || f.path.startsWith(uploadsDir + sep)) {
+                refs.push(`[Attached file: ${f.name} → ${f.path}]`)
+                continue
+              }
               const buf = readFileSync(f.path)
               const stored = await this.ctx.paste.saveArtifact(String(session.id), 'uploads', f.name, buf, artifactDir)
               refs.push(`[Attached file: ${f.name} → ${stored}]`)

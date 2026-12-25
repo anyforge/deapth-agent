@@ -338,6 +338,26 @@ console.log('7) reasoning replay (DeepSeek carriers) and strict-host fallback')
   check('next call skips replay outright', rStrict2.text === 'Hello' && strictReqs.length === 3 && !JSON.stringify(strictReqs[2]?.messages ?? []).includes('reasoning_content'))
 }
 
+console.log('8) auxiliary reasoning floor: off is refused → retried at low and remembered')
+{
+  const reqs = []
+  const fetchFloor = async (url, init) => {
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {}
+    reqs.push(body)
+    if (body.reasoning_effort === 'none' || body.thinking?.type === 'disabled') {
+      return new Response(JSON.stringify({ error: { message: 'Reasoning is mandatory for this endpoint and cannot be disabled', type: 'invalid_request_error' } }), { status: 400, headers: { 'content-type': 'application/json' } })
+    }
+    return oaOk()
+  }
+  const adapter = new OpenAiAdapter({ apiKey: 'k', baseURL: 'https://mandatory.example/v1', provider: 'default', reasoningEffort: 'medium', maxTokens: 256, fetch: fetchFloor })
+  const r1 = await collect(adapter, { model: 'm-aux', messages: [{ role: 'user', content: 'summarize' }], reasoningEffort: 'off' })
+  check('aux off retried at the low floor and succeeded', r1.text === 'Hello' && r1.errors.length === 0 && reqs.length === 2, { n: reqs.length, errors: r1.errors.map((e) => e.message.slice(0, 80)) })
+  check('first attempt asked for off (reasoning_effort none)', reqs[0]?.reasoning_effort === 'none', reqs[0]?.reasoning_effort)
+  check('retry stepped up to low', reqs[1]?.reasoning_effort === 'low', reqs[1]?.reasoning_effort)
+  const r2 = await collect(adapter, { model: 'm-aux', messages: [{ role: 'user', content: 'again' }], reasoningEffort: 'off' })
+  check('next aux call starts at low directly (no wasted 400)', r2.text === 'Hello' && reqs.length === 3 && reqs[2]?.reasoning_effort === 'low', { n: reqs.length, e: reqs[2]?.reasoning_effort })
+}
+
 rmSync(dir, { recursive: true, force: true })
 if (failures.length) { console.log(`\n${failures.length} failure(s): ${failures.join(', ')}`); process.exit(1) }
 console.log(`\nall ${pass} checks passed`)

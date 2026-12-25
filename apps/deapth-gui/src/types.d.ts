@@ -27,6 +27,7 @@ interface Window {
     openExternal: (url: string) => Promise<boolean>
     openPath: (p: string) => Promise<{ ok: boolean; error?: string }>
     savePaste: (input: { text: string; seq?: number }) => Promise<{ ok: boolean; path?: string; lines?: number; error?: string }>
+    saveClipboardImage: () => Promise<string | null>
     pickFiles: () => Promise<string[]>
     pathForFile: (file: File) => string
     browserShow: (opts: { url?: string; bounds?: { x: number; y: number; width: number; height: number } }) => Promise<{ ok: boolean; error?: string }>

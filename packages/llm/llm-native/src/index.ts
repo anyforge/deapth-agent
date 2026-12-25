@@ -67,6 +67,8 @@ const API_TIMEOUT_MESSAGE = '请求超时'
 
 const reasoningRejectedRoutes = new Set<string>()
 const samplingRejectedRoutes = new Set<string>()
+/** Routes that refuse reasoning-off: aux calls asking for off start at the 'low' floor (Hermes auxiliary_reasoning_floor). */
+const reasoningFloorRoutes = new Set<string>()
 
 function errorStatus(error: unknown): number | undefined {
   const e = error as { statusCode?: number; status?: number } | null | undefined
@@ -79,7 +81,7 @@ function isOutputPart(part: { type: string }): boolean {
 
 function isReasoningRejection(message: string, status?: number): boolean {
   if (status !== 400 && status !== 422) return false
-  return /reasoning_effort|reasoning effort|reasoning\.effort|thinking|budget_tokens|(?:reasoning|thinking)[^.]{0,48}(?:unsupported|not supported|invalid|unknown|unrecognized|unexpected)|(?:unsupported|not supported|invalid|unknown|unrecognized|unexpected)[^.]{0,48}(?:reasoning|thinking)/i.test(message)
+  return /reasoning_effort|reasoning effort|reasoning\.effort|thinking|budget_tokens|(?:reasoning|thinking)[^.]{0,48}(?:unsupported|not supported|invalid|unknown|unrecognized|unexpected)|(?:unsupported|not supported|invalid|unknown|unrecognized|unexpected)[^.]{0,48}(?:reasoning|thinking)|reasoning[^.]{0,80}(?:cannot be disabled|mandatory|must be (?:be )?enabled)|(?:cannot disable|cannot be disabled)[^.]{0,40}reasoning/i.test(message)
 }
 
 function isSamplingRejection(message: string, status?: number): boolean {
@@ -180,9 +182,10 @@ export class NativeAdapter extends LlmAdapter {
     let dropReasoning = reasoningRejectedRoutes.has(routeKey)
     let mediaPolicy: MediaPolicy = 'full'
     for (let attempt = 0; attempt < 6; attempt++) {
-      const canon = dropReasoning ? null : normalizeEffort(rawEffort)
+      const effectiveEffort = reasoningFloorRoutes.has(routeKey) && normalizeEffort(rawEffort) === 'off' ? 'low' : rawEffort
+      const canon = dropReasoning ? null : normalizeEffort(effectiveEffort)
       const reasoningOn = Boolean(canon && canon !== 'off')
-      const legacyBudget = dropReasoning ? null : this.manualThinkingBudget(options.model, rawEffort)
+      const legacyBudget = dropReasoning ? null : this.manualThinkingBudget(options.model, effectiveEffort)
       const maxTokens = resolveMaxOutputTokens({
         model: options.model,
         requested: options.maxTokens ?? this.maxTokens,
@@ -209,7 +212,10 @@ export class NativeAdapter extends LlmAdapter {
         if (chunk.type === 'text-delta' || chunk.type === 'reasoning-delta' || chunk.type === 'tool-call') produced = true
         yield chunk
       }
-      if (rejectedReasoning) { reasoningRejectedRoutes.add(routeKey); dropReasoning = true; continue }
+      if (rejectedReasoning) {
+        if (normalizeEffort(rawEffort) === 'off' && !reasoningFloorRoutes.has(routeKey)) { reasoningFloorRoutes.add(routeKey); continue }
+        reasoningRejectedRoutes.add(routeKey); dropReasoning = true; continue
+      }
       if (rejectedSampling) { samplingRejectedRoutes.add(routeKey); omitSampling = true; continue }
       if (sizeRetry) { mediaPolicy = sizeRetry; continue }
       return

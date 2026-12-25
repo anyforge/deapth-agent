@@ -191,7 +191,7 @@ export class MemoryService extends Service {
           const m = model || captureCfg.model || ag?.model
           let text = ''
           try {
-            for await (const chunk of llm.stream({ provider: p, ...(m ? { model: m } : {}), messages: [{ role: 'system', content: system }, { role: 'user', content: user }], tools: [], signal: AbortSignal.timeout((captureCfg as { timeoutMs?: number }).timeoutMs ?? 60_000) })) {
+            for await (const chunk of llm.stream({ provider: p, ...(m ? { model: m } : {}), messages: [{ role: 'system', content: system }, { role: 'user', content: user }], tools: [], reasoningEffort: 'off', signal: AbortSignal.timeout((captureCfg as { timeoutMs?: number }).timeoutMs ?? 60_000) })) {
               if (chunk.type === 'text-delta' && chunk.text) text += chunk.text
               else if (chunk.type === 'error') return null
             }

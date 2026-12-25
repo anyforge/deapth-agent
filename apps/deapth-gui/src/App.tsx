@@ -457,7 +457,7 @@ export default function App() {
   const [fileErr, setFileErr] = useState('')
   const [artifactItems, setArtifactItems] = useState<Array<{ name: string; is_dir?: boolean; size?: number; mime?: string; path?: string }>>([])
   const [artifactErr, setArtifactErr] = useState('')
-  const [preview, setPreview] = useState<{ name: string; path: string; kind: 'text' | 'image' | 'none'; content: string; error?: string } | null>(null)
+  const [preview, setPreview] = useState<{ name: string; path: string; kind: 'text' | 'image' | 'none'; content: string; error?: string; mime?: string } | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [wbSearch, setWbSearch] = useState('')
   const [wbBounds, setWbBounds] = useState<WbBounds>(() => loadWbBounds())
@@ -1297,7 +1297,7 @@ export default function App() {
     const files = Array.from(e.dataTransfer?.files ?? [])
     if (!files.length) return
     const paths = files.map(f => window.deapthDesktop?.pathForFile(f) || '').filter(Boolean)
-    if (paths.length) setAttachments(prev => [...prev, ...paths].slice(0, 8))
+    if (paths.length) void stageAttachments(paths).then(staged => setAttachments(prev => [...prev, ...staged].slice(0, 8)))
   }
   const openUiPluginPreview = async (p: { key: string; name: string; permissions?: string[] }) => {
     setUiPluginPreviewErr('')
@@ -1313,9 +1313,9 @@ export default function App() {
     if (!r?.ok) { setPreview({ name, path, kind: 'none', content: '', error: r?.error || 'preview unavailable' }); return }
     const mime = r.mime || knownMime || 'application/octet-stream'
     const b64 = r.base64 || ''
-    if (mime.startsWith('image/')) { setPreview({ name, path, kind: 'image', content: `data:${mime};base64,${b64}` }); return }
+    if (mime.startsWith('image/')) { setPreview({ name, path, kind: 'image', content: `data:${mime};base64,${b64}`, mime }); return }
     if (mime.startsWith('text/') || /json|xml|javascript|typescript|yaml|markdown|svg/.test(mime) || !knownMime) {
-      try { const bin = atob(b64); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0)); const text = new TextDecoder().decode(bytes.slice(0, 120_000)); setPreview({ name, path, kind: 'text', content: text }) } catch { setPreview({ name, path, kind: 'none', content: '', error: 'cannot decode text' }) }
+      try { const bin = atob(b64); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0)); const text = new TextDecoder().decode(bytes.slice(0, 120_000)); setPreview({ name, path, kind: 'text', content: text, mime }) } catch { setPreview({ name, path, kind: 'none', content: '', error: 'cannot decode text' }) }
       return
     }
     setPreview({ name, path, kind: 'none', content: '', error: `preview not supported for ${mime}` })
@@ -1326,9 +1326,23 @@ export default function App() {
     const next = cur.slice(0, start) + snippet + cur.slice(end); setInput(next)
     requestAnimationFrame(() => { if (el) { el.focus(); const pos = start + snippet.length; el.setSelectionRange(pos, pos); autoGrow(el) } })
   }
-  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const txt = e.clipboardData?.getData('text/plain') ?? ''
-    if (!txt) return
+  const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const cd = e.clipboardData
+    const txt = cd?.getData('text/plain') ?? ''
+    if (!txt) {
+      // Screenshot / copied image → saved as a PNG and attached (Hermes composer supports pasted images).
+      const hasImage = Boolean((cd?.items && Array.from(cd.items).some(it => it.type.startsWith('image/'))) || (cd?.files && Array.from(cd.files).some(f => f.type.startsWith('image/'))))
+      if (hasImage) {
+        e.preventDefault()
+        const saved = await window.deapthDesktop?.saveClipboardImage()
+        if (saved) { const staged = await stageAttachments([saved]); setAttachments(prev => [...prev, ...staged].slice(0, 8)) }
+        return
+      }
+      // Finder-copied files (File objects that still carry a path) are attached like dropped files.
+      const files = Array.from(cd?.files ?? []).map(f => window.deapthDesktop?.pathForFile(f) || '').filter(Boolean)
+      if (files.length) { e.preventDefault(); const staged = await stageAttachments(files); setAttachments(prev => [...prev, ...staged].slice(0, 8)) }
+      return
+    }
     const normalized = txt.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
     const lineCount = normalized.split('\n').length
     const over = lineCount > 5 || normalized.length >= 2000
@@ -1351,7 +1365,20 @@ export default function App() {
       .catch(localFallback)
   }
   const resetComposerHeight = () => { if (composerRef.current) composerRef.current.style.height = 'auto' }
-  const pickAttachments = async () => { try { const files = await window.deapthDesktop?.pickFiles(); if (files?.length) setAttachments(prev => [...prev, ...files].slice(0, 8)) } catch { /* ignore */ } }
+  /** Stage picked/dropped files into the session workspace artifacts (gateway file.attach stage:true) so the
+   *  attachment has a persistent, previewable path right away (Hermes file.attach staging). Falls back to the source path. */
+  const stageAttachments = async (paths: string[]): Promise<string[]> => {
+    if (!paths.length) return paths
+    const out: string[] = []
+    for (const p of paths) {
+      try {
+        const r = await gw.rpc<{ path?: string }>('file.attach', { path: p, stage: true, ...(sid ? { session_id: sid } : {}) })
+        out.push(r?.path || p)
+      } catch { out.push(p) }
+    }
+    return out
+  }
+  const pickAttachments = async () => { try { const files = await window.deapthDesktop?.pickFiles(); if (files?.length) { const staged = await stageAttachments(files); setAttachments(prev => [...prev, ...staged].slice(0, 8)) } } catch { /* ignore */ } }
   const renameSession = async (id: string) => {
     const title = editTitle.trim(); if (!title) { setEditingId(null); return }
     try { await gw.rpc('session.mutate', { session_id: id, operation: 'rename', payload: { title } }); setEditingId(null); await refreshSessions() } catch (e) { setConnError(String((e as Error)?.message ?? e)) }
@@ -2128,8 +2155,8 @@ export default function App() {
                   <button className="ct-pill strong" title="Reasoning effort" onClick={() => setComposerMenu(m => m === 'reasoning' ? null : 'reasoning')}>↯ reasoning: {reasoning} ▾</button>
                 </div>
                 {(attachments.length > 0 || pasteChips.length > 0) && <div className="att-chips">
-                  {pasteChips.map(p => <span className="att-chip paste-chip" key={`paste-${p.id}`} title={`Pasted text #${p.id} · ${p.lines} lines → ${p.path}`}>📋 <span className="ellipsis">Pasted #{p.id} · {p.lines} lines</span><button onClick={() => setPasteChips(prev => prev.filter(x => x.id !== p.id))}>×</button></span>)}
-                  {attachments.map(f => <span className="att-chip" key={f} title={f}>📎 <span className="ellipsis">{f.split('/').pop()}</span><button onClick={() => setAttachments(prev => prev.filter(x => x !== f))}>×</button></span>)}
+                  {pasteChips.map(p => <span className="att-chip paste-chip clickable" key={`paste-${p.id}`} title={`${p.path} — click to preview`} onClick={() => { void openPreview(`Pasted text #${p.id}`, p.path); setInspectorOpen(true) }}>📋 <span className="ellipsis">Pasted #{p.id} · {p.lines} lines</span><button onClick={(ev) => { ev.stopPropagation(); setPasteChips(prev => prev.filter(x => x.id !== p.id)) }}>×</button></span>)}
+                  {attachments.map(f => <span className="att-chip clickable" key={f} title={`${f} — click to preview`} onClick={() => { void openPreview(f.split('/').pop() || 'attachment', f); setInspectorOpen(true) }}>📎 <span className="ellipsis">{f.split('/').pop()}</span><button onClick={(ev) => { ev.stopPropagation(); setAttachments(prev => prev.filter(x => x !== f)) }}>×</button></span>)}
                 </div>}
                 {recording || transcribing ? (
                   <div className={`voice-capture ${recording ? 'recording' : 'transcribing'}`}>
@@ -2197,7 +2224,7 @@ export default function App() {
                 <div className="browser-host" ref={browserHostRef}>{!browserUrl && <div className="placeholder">Embedded browser preview. Enter a localhost/dev URL above — pages run in an isolated WebContentsView (no Node, no preload, popups blocked) and http/https only.</div>}</div>
               </div>}
               {inspTab === 'files' && <div className="insp-card"><div className="insp-card-head"><span className="path">{T('files')}</span><span className="badge">{workspaces.find(w => w.id === workspaceId)?.projectDir ? 'projectDir' : 'workspace'}</span></div><div className="insp-list">{fileErr ? <div className="browser-error" style={{ margin: 8 }}>{fileErr}</div> : fileItems.length === 0 ? <div className="placeholder">No files visible (or no workspace root bound).</div> : fileItems.map(f => <div className="insp-row" key={f.name} title={f.name} onClick={() => { if (f.dir) return; const proj = workspaces.find(w => w.id === workspaceId)?.projectDir || workspaces.find(w => w.id === workspaceId)?.workspaceDir || ''; if (proj) void openPreview(f.name, `${proj.replace(/\/$/, '')}/${f.name}`) }}><span className="insp-ic">{f.dir ? '▸' : '·'}</span><span className="ellipsis">{f.name}</span></div>)}</div></div>}
-{preview && <div className="insp-card"><div className="insp-card-head"><span className="path ellipsis" title={preview.path}>{preview.name}</span><div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}><button className="btn" title="Reveal in Finder" onClick={() => void window.deapthDesktop?.showInFolder(preview.path)}>Finder</button><button className="btn" title="Copy full path" onClick={() => void copyText(preview.path)}>Copy path</button><button className="btn" onClick={() => setPreview(null)}>×</button></div></div>{preview.error ? <div className="browser-error" style={{ margin: 8 }}>{preview.error}</div> : preview.kind === 'image' ? <img className="insp-img" src={preview.content} alt={preview.name} /> : <pre className="insp-preview">{preview.content}</pre>}</div>}
+{preview && <div className="insp-card"><div className="insp-card-head"><span className="path ellipsis" title={preview.path}>{preview.name}</span><div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}><button className="btn" title="Reveal in Finder" onClick={() => void window.deapthDesktop?.showInFolder(preview.path)}>Finder</button><button className="btn" title="Copy full path" onClick={() => void copyText(preview.path)}>Copy path</button><button className="btn" onClick={() => setPreview(null)}>×</button></div></div>{preview.error ? <div className="browser-error" style={{ margin: 8 }}>{preview.error}</div> : preview.kind === 'image' ? <img className="insp-img" src={preview.content} alt={preview.name} /> : (/markdown/i.test(preview.mime || '') || /\.(md|markdown)$/i.test(preview.name)) ? <div className="insp-preview md-preview"><MdText text={preview.content} /></div> : <pre className="insp-preview">{preview.content}</pre>}</div>}
               {inspTab === 'artifacts' && <div className="insp-card"><div className="insp-card-head"><span className="path">Artifacts</span><span className="badge">{artifactItems.length}</span></div><div className="insp-list">{artifactErr ? <div className="browser-error" style={{ margin: 8 }}>{artifactErr}</div> : artifactItems.length === 0 ? <div className="placeholder">No artifacts for this session yet.</div> : artifactItems.map(a => <div className="insp-row" key={a.path || a.name} title={a.path || a.name} onClick={() => { if (!a.is_dir && a.path) void openPreview(a.name, a.path, a.mime) }}><span className="insp-ic">{a.is_dir ? '▸' : '◇'}</span><span className="ellipsis" style={{ flex: 1 }}>{a.name}</span><span className="insp-meta">{a.mime ? a.mime.split(';')[0] : a.is_dir ? 'dir' : a.size != null ? fmtSize(a.size) : ''}</span>{a.path && <button className="mini-btn" title="Copy full path" onClick={e => { e.stopPropagation(); void copyText(a.path!) }}>⧉</button>}{a.path && !a.is_dir && <button className="mini-btn danger" title="Delete artifact" onClick={async e => { e.stopPropagation(); if (!window.confirm(`Delete artifact ${a.name}?`)) return; try { await gw.rpc('artifact.delete', { path: a.path }); setArtifactItems(prev => prev.filter(x => x.path !== a.path)) } catch (err) { setArtifactErr(String((err as Error)?.message ?? err)) } }}>×</button>}</div>)}</div></div>}
             </div>
           </aside>}

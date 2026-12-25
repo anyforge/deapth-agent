@@ -151,8 +151,34 @@ async function listProviderModels(protocol: 'openai' | 'anthropic' | 'gemini', b
     headers.Authorization = `Bearer ${apiKey}`
   }
   const root = (normalizeProtocolBaseUrl(protocol, base) ?? base.replace(/\/+$/, ''))
-  const url = protocol === 'gemini' ? `${root}/models?pageSize=1000` : `${root}/models`
   try {
+    if (protocol === 'anthropic') {
+      // Anthropic /v1/models is cursor-paginated (default page 20): follow has_more / last_id (Hermes fetch_models).
+      const all: any[] = []
+      let cursor: string | undefined
+      let status = 200
+      for (let page = 0; page < 5; page++) {
+        const u = new URL(`${root}/models`)
+        u.searchParams.set('limit', '1000')
+        if (cursor) u.searchParams.set('after_id', cursor)
+        const res = await fetch(u, { headers, signal: AbortSignal.timeout(9000) })
+        status = res.status
+        let body: any = null
+        try { body = await res.json() } catch { /* non-json */ }
+        if (!res.ok) {
+          if (page === 0) return { ok: false, status: res.status, names: [], entries: [], error: `HTTP ${res.status} ${String(body?.error?.message ?? body?.message ?? '').slice(0, 200)}` }
+          break
+        }
+        const data: any[] = Array.isArray(body?.data) ? body.data : []
+        all.push(...data)
+        if (body?.has_more && body?.last_id && String(body.last_id) !== cursor) { cursor = String(body.last_id); continue }
+        break
+      }
+      const entries = all
+      const names = [...new Set(entries.map((x: any) => String(x?.id ?? x?.name ?? '')).filter(Boolean))]
+      return { ok: true, status, names, entries }
+    }
+    const url = protocol === 'gemini' ? `${root}/models?pageSize=1000` : `${root}/models`
     const res = await fetch(url, { headers, signal: AbortSignal.timeout(9000) })
     let body: any = null
     try { body = await res.json() } catch { /* non-json */ }
@@ -1321,7 +1347,25 @@ export async function handleExtraRpc(b: ExtraRpcBridge, method: string, params: 
           const dims = mime === 'image/png' ? pngDimensions(local) : null
           const name = str(params, 'name') ?? local.split(/[\\/]/).filter(Boolean).pop() ?? 'attachment'
           const size = statSync(local).size
-          return ok({ ok: true, attached: true, kind: mime ? 'image' : method.split('.')[0], ref, path: local, name, ...(mime ? { mime, mime_type: mime } : {}), size, ...(dims ?? {}), token_estimate: Math.ceil(size / 4096) })
+          // stage: true copies the file into the session workspace artifacts (uploads/) so the attachment gets a
+          // persistent, previewable reference (Hermes file.attach staging). Without it the path is only registered.
+          let storedPath = local
+          if (params.stage === true) {
+            try {
+              const artifactDir = String(session?.header?.artifactDir ?? join(b.home, 'workspace', 'default', 'artifacts'))
+              const buf = readFileSync(local)
+              const sidStage = session ? String(session.id) : 'global'
+              if (ctx.paste?.saveArtifact) {
+                storedPath = await ctx.paste.saveArtifact(sidStage, 'uploads', name, buf, artifactDir)
+              } else {
+                const dir = join(artifactDir, 'uploads'); mkdirSync(dir, { recursive: true })
+                const target = allocateArtifactPath(artifactDir, 'uploads', sidStage, name)
+                writeFileSync(target, buf)
+                storedPath = target
+              }
+            } catch { storedPath = local }
+          }
+          return ok({ ok: true, attached: true, kind: mime ? 'image' : method.split('.')[0], ref: storedPath, path: storedPath, ...(storedPath !== local ? { source_path: local } : {}), name, ...(mime ? { mime, mime_type: mime } : {}), size, ...(dims ?? {}), token_estimate: Math.ceil(size / 4096) })
         }
         return ok({ ok: true, attached: true, kind: method.split('.')[0], ref, name: str(params, 'name') ?? ref.split('/').pop() ?? 'attachment' })
       }

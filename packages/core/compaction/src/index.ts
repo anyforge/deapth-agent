@@ -269,6 +269,8 @@ export class CompactionService extends Service {
       for await (const chunk of this.ctx.llm.stream({
         provider: this.provider,
         model: this.model,
+        // summarization is an auxiliary lane: no thinking (Hermes auxiliary lanes request reasoning off)
+        reasoningEffort: 'off',
         messages: [
           { role: 'system', content: 'Summarize the following conversation into a concise summary, preserving key facts, decisions, and next steps.' },
           { role: 'user', content: transcript },

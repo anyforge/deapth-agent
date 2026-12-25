@@ -248,7 +248,7 @@ export class SelfImproveService extends Service {
       },
     ]
     const chunks: StreamChunk[] = []
-    for await (const chunk of this.ctx.llm.stream({ provider: this.provider, model: this.model, messages })) {
+    for await (const chunk of this.ctx.llm.stream({ provider: this.provider, model: this.model, messages, reasoningEffort: 'off' })) {
       chunks.push(chunk)
       if (chunk.type === 'error') break
     }

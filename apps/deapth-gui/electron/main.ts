@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, safeStorage, screen, session, shell, Menu, WebContentsView } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, safeStorage, screen, session, shell, Menu, WebContentsView } from 'electron'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync, writeFile } from 'node:fs'
 import { ensureGatewayGrant as ensureRemoteGrant, currentGrant, type RemoteGatewayInput } from './gateway-host'
@@ -381,6 +381,20 @@ app.whenReady().then(() => {
       writeFileSync(file, text, { encoding: 'utf8', mode: 0o600 })
       return { ok: true, path: file, lines: text.split('\n').length }
     } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) } }
+  })
+
+  // Clipboard image paste (screenshots / copied images): save the bitmap as a PNG under ~/.deapth/pastes so it can
+  // be attached like a picked file (Hermes supports pasted images in the composer).
+  ipcMain.handle('deapth:save-clipboard-image', async () => {
+    try {
+      const img = clipboard.readImage()
+      if (!img || img.isEmpty()) return null
+      const root = process.env.DEAPTH_HOME?.trim() || join(app.getPath('home'), '.deapth')
+      const dir = join(root, 'pastes'); mkdirSync(dir, { recursive: true, mode: 0o700 })
+      const file = join(dir, `clip_${Date.now()}.png`)
+      writeFileSync(file, img.toPNG())
+      return file
+    } catch { return null }
   })
   ipcMain.handle('deapth:open-path', async (_e, p: string) => { try { const raw = String(p ?? ''); const full = raw.startsWith('~') ? raw.replace(/^~/, app.getPath('home')) : raw; const err = await shell.openPath(full); return err ? { ok: false, error: err } : { ok: true } } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) } } })
   ipcMain.handle('deapth:open-external', async (_e, url: string) => { if (/^https?:/i.test(String(url))) await shell.openExternal(String(url)); return true })

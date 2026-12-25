@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('deapthDesktop', {
   openPath: (p: string) => ipcRenderer.invoke('deapth:open-path', p),
   savePaste: (input: { text: string; seq?: number }) => ipcRenderer.invoke('deapth:save-paste', input),
   pickFiles: () => ipcRenderer.invoke('deapth:pick-files'),
+  saveClipboardImage: () => ipcRenderer.invoke('deapth:save-clipboard-image'),
   pathForFile: (file: File) => { try { return webUtils.getPathForFile(file) } catch { return '' } },
   browserShow: (opts: { url?: string; bounds?: { x: number; y: number; width: number; height: number } }) => ipcRenderer.invoke('deapth:browser-show', opts),
   browserHide: () => ipcRenderer.invoke('deapth:browser-hide'),

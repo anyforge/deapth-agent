@@ -16,7 +16,7 @@ import { extname } from 'node:path'
 import type { ModelMessage } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
-import { LlmAdapter, buildReasoning, detectReasoningFamily, resolveModelOverride, modelSupportsVision, omitsSamplingParams, resolveMaxOutputTokens, describeImageWithAuxModel, imageMarkerText, isMistralRoute, mistralToolCallId, isPayloadTooLargeError, nextMediaPolicy, messagesHaveShrinkableImages, promptCacheKey, shrinkImageBase64, IMAGE_SHRINK_TOTAL_BYTES, MIN_PER_IMAGE_BYTES, type ReasoningBuildResult, type VisionImageInput, type MediaPolicy } from '@deapth/llm'
+import { LlmAdapter, buildReasoning, detectReasoningFamily, resolveModelOverride, normalizeEffort, modelSupportsVision, omitsSamplingParams, resolveMaxOutputTokens, describeImageWithAuxModel, imageMarkerText, isMistralRoute, mistralToolCallId, isPayloadTooLargeError, nextMediaPolicy, messagesHaveShrinkableImages, promptCacheKey, shrinkImageBase64, IMAGE_SHRINK_TOTAL_BYTES, MIN_PER_IMAGE_BYTES, type ReasoningBuildResult, type VisionImageInput, type MediaPolicy } from '@deapth/llm'
 import type { GenerateOptions, Message, StreamChunk } from '@deapth/llm'
 
 /** Best-effort extraction of the HTTP status code from an AI SDK error object (for fallback / credential-pool cooldown decisions). */
@@ -30,6 +30,8 @@ function errorStatus(error: unknown): number | undefined {
 const reasoningRejectedRoutes = new Set<string>()
 const samplingRejectedRoutes = new Set<string>()
 const replayRejectedRoutes = new Set<string>()
+/** Routes that refuse reasoning-off (mandatory thinking): aux calls asking for off start at the 'low' floor (Hermes auxiliary_reasoning_floor). */
+const reasoningFloorRoutes = new Set<string>()
 
 /** Whether an error looks like the endpoint rejecting temperature / top_p (Hermes's universal
  *  "unsupported temperature" retry: e.g. "Unsupported value: 'temperature' does not support 0.1"). */
@@ -48,7 +50,7 @@ function isReplayRejection(message: string, status?: number): boolean {
 /** Whether an error looks like the endpoint rejecting our reasoning fields (reasoning_effort / reasoning / thinking). */
 function isReasoningRejection(message: string, status?: number): boolean {
   if (status !== 400 && status !== 422) return false
-  return /reasoning_effort|reasoning effort|reasoning\.effort|(?:reasoning|thinking)[^.]{0,48}(?:unsupported|not supported|invalid|unknown|unrecognized|unexpected)|(?:unsupported|not supported|invalid|unknown|unrecognized|unexpected)[^.]{0,48}(?:reasoning|thinking)/i.test(message)
+  return /reasoning_effort|reasoning effort|reasoning\.effort|(?:reasoning|thinking)[^.]{0,48}(?:unsupported|not supported|invalid|unknown|unrecognized|unexpected)|(?:unsupported|not supported|invalid|unknown|unrecognized|unexpected)[^.]{0,48}(?:reasoning|thinking)|reasoning[^.]{0,80}(?:cannot be disabled|mandatory|must be (?:be )?enabled)|(?:cannot disable|cannot be disabled)[^.]{0,40}reasoning/i.test(message)
 }
 
 function isOutputPart(part: { type: string }): boolean {
@@ -216,9 +218,11 @@ export class OpenAiAdapter extends LlmAdapter {
     let mediaPolicy: MediaPolicy = 'full'
     for (let attempt = 0; attempt < 7; attempt++) {
       const replay = !replayRejectedRoutes.has(routeKey) && this.replaysReasoning(options.model, family)
+      // Aux lanes request reasoning off; a route that refuses the disable steps up to the lowest level instead.
+      const effectiveEffort = reasoningFloorRoutes.has(routeKey) && normalizeEffort(rawEffort) === 'off' ? 'low' : rawEffort
       const reasoning: ReasoningBuildResult = dropReasoning
         ? { applied: false, wire: null }
-        : buildReasoning({ family, provider: this.providerName, baseURL: this.config.baseURL, model: options.model, effort: rawEffort })
+        : buildReasoning({ family, provider: this.providerName, baseURL: this.config.baseURL, model: options.model, effort: effectiveEffort })
       const thinkingOn = Boolean(reasoning.applied && reasoning.wire && !['off', 'none'].includes(String(reasoning.wire)))
       const maxTokens = resolveMaxOutputTokens({
         model: options.model,
@@ -249,7 +253,14 @@ export class OpenAiAdapter extends LlmAdapter {
         yield chunk
       }
       if (rejectedReasoning) {
-        // The endpoint rejected the reasoning fields (400/422): remember the route and retry without them
+        // Aux lanes asked for "off" and the endpoint refuses to disable thinking: retry at the lowest
+        // level ('low') and remember the route (Hermes auxiliary_reasoning_floor) instead of dropping
+        // the field (which would let the server pick its default effort).
+        if (normalizeEffort(rawEffort) === 'off' && !reasoningFloorRoutes.has(routeKey)) {
+          reasoningFloorRoutes.add(routeKey)
+          continue
+        }
+        // Otherwise: remember the route and retry once without reasoning fields
         // (Hermes's route-verdict tolerance — a reasoning knob must never make the model unusable).
         reasoningRejectedRoutes.add(routeKey)
         dropReasoning = true
