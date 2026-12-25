@@ -4160,6 +4160,12 @@ export class GatewayService extends Service {
             this.respondError(req, -32603, message)
           }
         } finally {
+          // Activity advances updated_at so "Most recent" sorting reflects running sessions.
+          try {
+            const hdr = session.header as unknown as { updatedAt?: number }
+            hdr.updatedAt = Date.now()
+            this.persistSessionHeader(session)
+          } catch { /* ignore */ }
           // Steers that arrived after the turn's last checkpoint must not leak into an unrelated future turn:
           // move them to the prompt queue so drainPromptQueue runs them as the next turn.
           const leftoverSteer = this.steerQueues.get(sessionId)

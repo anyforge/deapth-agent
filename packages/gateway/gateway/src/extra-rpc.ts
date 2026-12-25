@@ -1367,6 +1367,9 @@ export async function handleExtraRpc(b: ExtraRpcBridge, method: string, params: 
           }
           return ok({ ok: true, attached: true, kind: mime ? 'image' : method.split('.')[0], ref: storedPath, path: storedPath, ...(storedPath !== local ? { source_path: local } : {}), name, ...(mime ? { mime, mime_type: mime } : {}), size, ...(dims ?? {}), token_estimate: Math.ceil(size / 4096) })
         }
+        if (params.stage === true && existsSync(local)) {
+          return ok({ ok: false, attached: false, error: `folder not supported: ${local.split(/[\\/]/).filter(Boolean).pop() || local} — attach files instead` })
+        }
         return ok({ ok: true, attached: true, kind: method.split('.')[0], ref, name: str(params, 'name') ?? ref.split('/').pop() ?? 'attachment' })
       }
       const mime = str(params, 'mime_type') ?? str(params, 'mime') ?? (method === 'pdf.attach' ? 'application/pdf' : method === 'image.attach_bytes' ? 'image/png' : 'application/octet-stream')

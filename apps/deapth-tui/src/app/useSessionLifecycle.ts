@@ -447,12 +447,7 @@ export function useSessionLifecycle(opts: UseSessionLifecycleOptions) {
           return null
         }
 
-        const closed = keepCurrent ? null : await closeSession(previousSid, true)
-
-        if (flight !== attachmentFlight.current) {
-          return null
-        }
-
+        // Previous session is closed AFTER the replacement exists (Hermes anti-blank-session fix).
         // Workspace selection: `--workspace` (DEAPTH_WORKSPACE) rides session.create as workspaceId;
         // otherwise the gateway binds the profile's default workspace (never the shell cwd).
         // DEAPTH_TUI_CWD is the dashboard-picked cwd: explicit only when no workspace was selected.
@@ -481,6 +476,8 @@ export function useSessionLifecycle(opts: UseSessionLifecycleOptions) {
 
           return null
         }
+
+        const closed = keepCurrent ? null : await closeSession(previousSid, true)
 
         // The durable id lives on the create result; the lazy-create `info` does
         // not carry it, and session.resume / the exit epilogue need the stored id.

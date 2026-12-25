@@ -1434,7 +1434,8 @@ export default function App() {
     const out: string[] = []
     for (const p of paths) {
       try {
-        const r = await gw.rpc<{ path?: string }>('file.attach', { path: p, stage: true, ...(sid ? { session_id: sid } : {}) })
+        const r = await gw.rpc<{ path?: string; ok?: boolean; error?: string }>('file.attach', { path: p, stage: true, ...(sid ? { session_id: sid } : {}) })
+        if (r && r.ok === false) { pushNotice('attach-err', `Attachment skipped: ${r.error || 'not a file'}`, { kind: 'error', level: 'warn' }); continue }
         out.push(r?.path || p)
       } catch { out.push(p) }
     }
