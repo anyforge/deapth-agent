@@ -594,3 +594,15 @@ system_prompt:
 computer_use:
   autostart: false            # false = on-demand (no Scheduled Task); true = opt-in logon task
   cua_telemetry: false        # false = disable upstream cua-driver PostHog telemetry
+
+
+# =============================================================================
+# DESKTOP
+# Desktop app preferences stored with the profile (synced across devices).
+# =============================================================================
+
+desktop:
+  keybinds:
+    # Keyboard shortcut overrides: action id -> list of canonical combos
+    # ("mod+k", "mod+shift+m", "mod+[", "shift+x"). "mod" = Cmd on macOS, Ctrl elsewhere.
+    overrides: {}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import logoUrl from '../../../assets/logo.svg?url'
 import { gw } from './gateway-client'
 import type { GatewayEvent } from './gateway'
@@ -10,9 +10,17 @@ import { IconSettings, IconCopy, IconTrace, IconPreview, IconFilter, IconThink, 
 import { ComposerMenus, REASONING_LEVELS, type ComposerMenu } from './components/ComposerMenus'
 import { SettingsForm, type SettingField } from './components/SettingsForm'
 import { t, WORKING_PHRASES, type Lang } from './i18n'
+import { useShortcuts, type ShortcutHandlers } from './shortcuts/useShortcuts'
+import { ShortcutSettings } from './shortcuts/ShortcutSettings'
+import { detectOs, formatCombo, type OsKind } from './shortcuts/combos'
+import { SHORTCUT_ACTIONS } from './shortcuts/registry'
+import { combosForAction, loadKeybindOverrides, sanitizeOverrides, saveKeybindOverrides, type KeybindOverrides } from './shortcuts/store'
 
 
 
+const ChatIcon = ({ size = 12 }: { size?: number }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
+)
 const CODE_LANG_BY_EXT: Record<string, string> = { ts: 'ts', tsx: 'tsx', js: 'js', jsx: 'jsx', mjs: 'js', cjs: 'js', py: 'python', rb: 'ruby', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', swift: 'swift', c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', hpp: 'cpp', cs: 'csharp', php: 'php', sh: 'bash', bash: 'bash', zsh: 'zsh', sql: 'sql', css: 'css', scss: 'scss', less: 'less', vue: 'vue', svelte: 'svelte', yml: 'yaml', yaml: 'yaml', toml: 'toml', json: 'json', jsonl: 'json', xml: 'xml', html: 'html', htm: 'html', diff: 'diff', patch: 'diff' }
 function codeFence(name: string, content: string): string {
   if (/truncated:/.test(content)) return ''
@@ -488,7 +496,28 @@ export default function App() {
   const [sortMode, setSortMode] = useState<'recent' | 'title'>('recent')
   // Client storage is scoped by profile + connection so pins and the last session don't leak across profiles/gateways.
   const scopeKey = (base: string) => { try { return `${base}:${encodeURIComponent(profileName || 'default')}@${encodeURIComponent(location.origin || 'app')}` } catch { return base } }
-  const [pinned, setPinned] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem(scopeKey('deapth.pinned')) || '[]')) } catch { return new Set() } })
+  // Sidebar organization (pinned / custom groups / assignments) synced through the gateway (sidebar.org.*).
+  type SidebarGroup = { id: string; name: string; color: string; order: number; collapsed?: boolean }
+  type SidebarOrg = { version: number; rev: number; updated_at: number; groups: SidebarGroup[]; assignments: Record<string, string>; pinned: string[]; collapsed: { pinned?: boolean; conversations?: boolean } }
+  const emptyOrg = (): SidebarOrg => ({ version: 1, rev: 0, updated_at: 0, groups: [], assignments: {}, pinned: [], collapsed: { pinned: false, conversations: false } })
+  const [org, setOrg] = useState<SidebarOrg>(() => emptyOrg())
+  const orgRef = useRef<SidebarOrg>(org)
+  const applyOrgDocRef = useRef<(doc: unknown) => void>(() => {})
+  const reloadKeybindsRef = useRef<(() => void) | null>(null)
+  const [creatingGroup, setCreatingGroup] = useState(false)
+  const [newGroupName, setNewGroupName] = useState('')
+  const [newGroupColor, setNewGroupColor] = useState('#5e8bff')
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null)
+  const [editGroupName, setEditGroupName] = useState('')
+  const [editGroupColor, setEditGroupColor] = useState('#5e8bff')
+  const [dragSessionId, setDragSessionId] = useState<string | null>(null)
+  const [dragGroupId, setDragGroupId] = useState<string | null>(null)
+  const [dragOverZone, setDragOverZone] = useState<string | null>(null)
+  const GROUP_COLORS = ['#ffb86b', '#5e8bff', '#8b7bf6', '#2dd4bf', '#f472b6']
+  // Keyboard shortcuts (stored in config.yaml desktop.keybinds.overrides; multi-device synced).
+  const [osKind, setOsKind] = useState<OsKind>(() => detectOs())
+  const [keybindOverrides, setKeybindOverrides] = useState<KeybindOverrides>(() => { try { return sanitizeOverrides(JSON.parse(localStorage.getItem('deapth.keybinds.cache') || '{}')) } catch { return {} } })
+  const [shortcutCapturing, setShortcutCapturing] = useState(false)
   const [sessionMenuId, setSessionMenuId] = useState<string | null>(null)
   const [sessionActivity, setSessionActivity] = useState<Record<string, 'working' | 'unread'>>({})
   const sessionMenuRef = useRef<HTMLDivElement | null>(null)
@@ -548,7 +577,7 @@ export default function App() {
   useEffect(() => { if (!profileOpen) return; const h = (e: PointerEvent) => { const t = e.target as Element | null; if (!t || typeof t.closest !== 'function') { setProfileOpen(false); return } if (t.closest('.sidebar-footer') || t.closest('.profile-pop')) return; setProfileOpen(false) }; window.addEventListener('pointerdown', h, true); return () => window.removeEventListener('pointerdown', h, true) }, [profileOpen])
   const [toolsMsg, setToolsMsg] = useState('')
   const [toolsList, setToolsList] = useState<Array<{ name: string; description?: string; available?: boolean }>>([])
-  const [wbSection, setWbSection] = useState<'appearance' | 'workspaces' | 'models' | 'tools' | 'skills' | 'mcp' | 'memory' | 'agents' | 'cron' | 'profiles' | 'plugins' | 'gateways' | 'diagnostics' | 'secrets' | 'voice' | 'about'>('appearance')
+  const [wbSection, setWbSection] = useState<'appearance' | 'shortcuts' | 'workspaces' | 'models' | 'tools' | 'skills' | 'mcp' | 'memory' | 'agents' | 'cron' | 'profiles' | 'plugins' | 'gateways' | 'diagnostics' | 'secrets' | 'voice' | 'about'>('appearance')
   const [cuStatus, setCuStatus] = useState<any>(null)
   const [cuMsg, setCuMsg] = useState('')
   const [cuBusy, setCuBusy] = useState(false)
@@ -702,10 +731,7 @@ export default function App() {
   const toggleVoiceMode = async () => {
     try { const r = await gw.rpc<any>('voice.toggle', { ...(sid ? { session_id: sid } : {}) }); const m = String(r?.mode ?? (voiceMode === 'off' ? 'on' : 'off')); setVoiceMode(m); if (r?.error) setConnError(String(r.error)) } catch (e) { setConnError(String((e as Error)?.message ?? e)) }
   }
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); void toggleVoiceMode() } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setFindOpen(true) } }
-    window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey)
-  }, [sid, voiceMode])
+  // Global shortcuts (⌘⇧V / ⌘F / ⌘K / …) are dispatched by useShortcuts from the rebindable registry.
   useEffect(() => { if (inspTab !== 'browser' && inspTab !== 'trace' && inspTab !== 'files' && inspTab !== 'artifacts') setInspTab('trace') }, [sid])
   useEffect(() => { document.documentElement.dataset.density = density; localStorage.setItem('deapth.density', density) }, [density])
   useEffect(() => { document.documentElement.style.setProperty('--ui-font-size', `${uiFontSize}px`); localStorage.setItem('deapth.uiFontSize', String(uiFontSize)) }, [uiFontSize])
@@ -1131,7 +1157,8 @@ export default function App() {
     if (ev.type === 'session.title') { if (evSid && p.title) { setSessions(prev => prev.map(x => x.id === evSid ? { ...x, title: String(p.title), updated_at: Date.now() } : x)) } return }
     if (ev.type === 'sessions.changed') { void refreshSessions(); return }
     if (ev.type === 'workspace.changed' || ev.type === 'workspaces.changed') { void refreshWorkspaces(); return }
-    if (ev.type === 'config.changed') { setConfigRev(v => v + 1); return }
+    if (ev.type === 'config.changed') { setConfigRev(v => v + 1); void reloadKeybindsRef.current?.(); return }
+    if (ev.type === 'sidebar.org.changed') { if (p?.doc) applyOrgDocRef.current(p.doc); return }
     if (ev.type === 'plugins.changed') { setPluginsRev(v => v + 1); return }
     if (ev.type === 'skills.changed') { setSkillsRev(v => v + 1); return }
     if (ev.type === 'approval.request') { setApproval({ prompt_id: String(p.prompt_id ?? p.id ?? ''), payload: p }); return }
@@ -2289,7 +2316,7 @@ export default function App() {
     const q = paletteQuery.trim().toLowerCase()
     const sess = sessions.filter(s => !q || `${s.title ?? ''} ${s.id}`.toLowerCase().includes(q)).slice(0, 6).map(s => ({ kind: 'session', label: s.title?.trim() || 'New session', sub: s.id.slice(0, 16) + '…', run: () => { setPaletteOpen(false); void openSession(s.id) } }))
     const cmds = [['/help', 'List slash commands'], ['/compress', 'Compact session context'], ['/usage', 'Session token usage'], ['/skills', 'List installed skills'], ['/mcp', 'List MCP servers'], ['/model', 'Switch model']].filter(([c, d]) => !q || c.includes(q) || d.toLowerCase().includes(q)).map(([c, d]) => ({ kind: 'command', label: c, sub: d, run: () => { setPaletteOpen(false); setInput(c + ' ') } }))
-    const settings = [['appearance', 'Appearance & Themes'], ['models', 'Models & Providers'], ['secrets', 'Secrets & Env'], ['agents', 'Agents & Tools'], ['voice', 'Voice'], ['skills', 'Skills'], ['mcp', 'MCP Servers'], ['plugins', 'Plugins'], ['memory', 'Memory'], ['cron', 'Cron'], ['workspaces', 'Workspaces'], ['profiles', 'Profiles'], ['gateways', 'Gateways'], ['about', 'About & Diagnostics']].filter(([, l]) => !q || l.toLowerCase().includes(q)).map(([id, l]) => ({ kind: 'setting', label: l, sub: 'Workbench', run: () => { setPaletteOpen(false); setWbSection(id as any); setShowSettings(true) } }))
+    const settings = [['appearance', 'Appearance & Themes'], ['shortcuts', 'Keyboard Shortcuts'], ['models', 'Models & Providers'], ['secrets', 'Secrets & Env'], ['agents', 'Agents & Tools'], ['voice', 'Voice'], ['skills', 'Skills'], ['mcp', 'MCP Servers'], ['plugins', 'Plugins'], ['memory', 'Memory'], ['cron', 'Cron'], ['workspaces', 'Workspaces'], ['profiles', 'Profiles'], ['gateways', 'Gateways'], ['about', 'About & Diagnostics']].filter(([, l]) => !q || l.toLowerCase().includes(q)).map(([id, l]) => ({ kind: 'setting', label: l, sub: 'Workbench', run: () => { setPaletteOpen(false); setWbSection(id as any); setShowSettings(true) } }))
     return [...sess, ...cmds, ...settings]
   }, [paletteQuery, sessions])
   const startDrag = (which: 'side' | 'insp', e: React.MouseEvent) => { dragRef.current = { which, sx: e.clientX, base: which === 'side' ? sidebarW : inspectorW }; document.body.style.cursor = 'col-resize'; document.body.style.userSelect = 'none'; e.preventDefault() }
@@ -2319,25 +2346,242 @@ export default function App() {
     if (traceFilter === 'agent') return e.kind === 'subagent'
     return true
   }), [traceView, traceFilter])
-  useEffect(() => { localStorage.setItem(scopeKey('deapth.pinned'), JSON.stringify([...pinned])) }, [pinned])
-  const togglePin = (id: string) => setPinned(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
-  const filtered = useMemo(() => sessions.filter(s => (!s.empty || s.id === sid) && (!search.trim() || `${s.title ?? ''} ${s.id}`.toLowerCase().includes(search.toLowerCase())) && (!filterPinned || pinned.has(s.id)) && (!filterWorkspace || (s.workspaceId || 'default') === workspaceId)).sort((a, b) => (Number(pinned.has(b.id)) - Number(pinned.has(a.id))) || (sortMode === 'title' ? String(a.title ?? a.id).localeCompare(String(b.title ?? b.id)) : (b.updated_at ?? b.started_at ?? 0) - (a.updated_at ?? a.started_at ?? 0))), [sessions, search, sortMode, pinned, filterPinned, filterWorkspace, workspaceId])
+  const pinned = useMemo(() => new Set(org.pinned), [org.pinned])
+  useEffect(() => { orgRef.current = org }, [org])
+
+  const applyOrgDoc = (incoming: unknown) => {
+    const d = (incoming && typeof incoming === 'object' ? incoming : {}) as Partial<SidebarOrg>
+    const next: SidebarOrg = {
+      version: 1, rev: Number(d.rev ?? 0) || 0, updated_at: Number(d.updated_at ?? 0) || 0,
+      groups: Array.isArray(d.groups) ? (d.groups as SidebarGroup[]).map((g, i) => ({ id: String(g.id), name: String(g.name), color: String(g.color || '#5e8bff'), order: Number.isFinite(Number(g.order)) ? Number(g.order) : i, collapsed: g.collapsed === true })) : [],
+      assignments: (d.assignments && typeof d.assignments === 'object' && !Array.isArray(d.assignments)) ? Object.fromEntries(Object.entries(d.assignments as Record<string, unknown>).map(([k, v]) => [k, String(v)])) : {},
+      pinned: Array.isArray(d.pinned) ? d.pinned.map(String) : [],
+      collapsed: { pinned: Boolean((d.collapsed as { pinned?: boolean } | undefined)?.pinned), conversations: Boolean((d.collapsed as { conversations?: boolean } | undefined)?.conversations) },
+    }
+    orgRef.current = next; setOrg(next)
+  }
+  applyOrgDocRef.current = applyOrgDoc
+
+  const persistSidebarOrg = async (doc: SidebarOrg, baseRev: number) => {
+    try {
+      const r = await gw.rpc<{ ok?: boolean; conflict?: boolean; rev?: number; doc?: SidebarOrg }>('sidebar.org.set', { base_rev: baseRev, doc })
+      if (r?.conflict && r.doc) {
+        // Another device wrote first: rebase our document onto the server revision and retry once.
+        const r2 = await gw.rpc<{ ok?: boolean; doc?: SidebarOrg }>('sidebar.org.set', { base_rev: Number(r.doc.rev ?? 0), doc: { ...doc, rev: Number(r.doc.rev ?? 0) } })
+        applyOrgDoc(r2?.doc ?? r.doc)
+        return
+      }
+      if (r?.doc) applyOrgDoc(r.doc)
+    } catch { pushNotice('sidebar-org-err', 'Failed to sync sidebar groups (gateway unreachable)', { kind: 'error', level: 'warn' }) }
+  }
+  const updateOrg = (mutator: (d: SidebarOrg) => SidebarOrg) => {
+    const base = orgRef.current
+    const baseRev = Number(base.rev ?? 0)
+    const next = mutator({ ...base, groups: base.groups.map((g) => ({ ...g })), assignments: { ...base.assignments }, pinned: [...base.pinned], collapsed: { ...base.collapsed } })
+    next.updated_at = Date.now()
+    orgRef.current = next; setOrg(next)
+    void persistSidebarOrg(next, baseRev)
+  }
+  const loadSidebarOrg = async () => {
+    try {
+      const r = await gw.rpc<{ doc?: SidebarOrg }>('sidebar.org.get', {})
+      const doc = r?.doc
+      if (!doc) return
+      // One-time migration of legacy localStorage pins when the gateway document is still empty.
+      const legacyRaw = localStorage.getItem(scopeKey('deapth.pinned'))
+      if (legacyRaw && !doc.groups?.length && !(doc.pinned?.length) && !Object.keys(doc.assignments || {}).length) {
+        try {
+          const legacy = JSON.parse(legacyRaw) as unknown
+          if (Array.isArray(legacy) && legacy.length) {
+            const baseRev = Number(doc.rev ?? 0)
+            localStorage.removeItem(scopeKey('deapth.pinned'))
+            const migrated = { ...doc, pinned: legacy.map(String), updated_at: Date.now() }
+            applyOrgDoc(migrated)
+            void persistSidebarOrg(migrated, baseRev)
+            return
+          }
+        } catch { /* ignore */ }
+      }
+      applyOrgDoc(doc)
+    } catch { /* older gateway without sidebar.org — keep empty local state */ }
+  }
+  const moveSessionToOrg = (sessionId: string, target: string) => {
+    updateOrg((d) => {
+      const pinnedSet = new Set(d.pinned)
+      const assignments = { ...d.assignments }
+      if (target === 'pinned') { pinnedSet.add(sessionId); delete assignments[sessionId] }
+      else if (target === 'conv') { pinnedSet.delete(sessionId); delete assignments[sessionId] }
+      else if (d.groups.some((g) => g.id === target)) { pinnedSet.delete(sessionId); assignments[sessionId] = target }
+      return { ...d, pinned: [...pinnedSet], assignments }
+    })
+  }
+  const togglePin = (id: string) => moveSessionToOrg(id, orgRef.current.pinned.includes(id) ? 'conv' : 'pinned')
+  const addGroup = () => {
+    const name = newGroupName.trim()
+    if (!name) return
+    const id = `g_${Math.random().toString(36).slice(2, 8)}`
+    updateOrg((d) => ({ ...d, groups: [...d.groups, { id, name: name.slice(0, 24), color: newGroupColor, order: d.groups.length, collapsed: false }] }))
+    setCreatingGroup(false); setNewGroupName(''); setNewGroupColor('#5e8bff')
+  }
+  const saveGroupEdit = (gid: string) => {
+    const name = editGroupName.trim()
+    if (!name) return
+    updateOrg((d) => ({ ...d, groups: d.groups.map((g) => g.id === gid ? { ...g, name: name.slice(0, 24), color: editGroupColor } : g) }))
+    setEditingGroupId(null)
+  }
+  const deleteGroup = (gid: string) => {
+    const g = orgRef.current.groups.find((x) => x.id === gid)
+    if (!g) return
+    const cnt = Object.values(orgRef.current.assignments).filter((v) => v === gid).length
+    if (cnt && !window.confirm(`Delete group "${g.name}"? ${cnt} session(s) will move back to Conversations (sessions themselves are kept).`)) return
+    updateOrg((d) => {
+      const assignments = { ...d.assignments }
+      for (const [k, v] of Object.entries(assignments)) if (v === gid) delete assignments[k]
+      return { ...d, assignments, groups: d.groups.filter((x) => x.id !== gid).map((x, i) => ({ ...x, order: i })) }
+    })
+    setEditingGroupId(null)
+  }
+  const toggleGroupCollapsed = (gid: string) => updateOrg((d) => ({ ...d, groups: d.groups.map((g) => g.id === gid ? { ...g, collapsed: !g.collapsed } : g) }))
+  const reorderGroup = (srcId: string, targetId: string) => {
+    if (srcId === targetId) return
+    updateOrg((d) => {
+      const arr = d.groups.slice()
+      const from = arr.findIndex((g) => g.id === srcId), to = arr.findIndex((g) => g.id === targetId)
+      if (from < 0 || to < 0) return d
+      const [moved] = arr.splice(from, 1)
+      arr.splice(to, 0, moved!)
+      return { ...d, groups: arr.map((g, i) => ({ ...g, order: i })) }
+    })
+  }
+  const collapseAllGroups = () => {
+    const d = orgRef.current
+    const anyExpanded = d.groups.some((g) => !g.collapsed) || !d.collapsed?.pinned || !d.collapsed?.conversations
+    updateOrg((cur) => ({ ...cur, collapsed: { pinned: anyExpanded, conversations: anyExpanded }, groups: cur.groups.map((g) => ({ ...g, collapsed: anyExpanded })) }))
+  }
+
+  const filtered = useMemo(() => {
+    const ws = sessions.filter((s) => (!s.empty || s.id === sid) && (!filterWorkspace || (s.workspaceId || 'default') === workspaceId))
+    const q = search.trim().toLowerCase()
+    if (!q) return ws
+    const gNameHit = new Map(org.groups.map((g) => [g.id, g.name.toLowerCase().includes(q)]))
+    return ws.filter((s) => `${s.title ?? ''} ${s.id}`.toLowerCase().includes(q) || Boolean(org.assignments[s.id] && gNameHit.get(org.assignments[s.id]!)))
+  }, [sessions, sid, filterWorkspace, workspaceId, search, org.groups, org.assignments])
+  const sortSessions = (arr: SessionRow[]) => arr.slice().sort((a, b) => sortMode === 'title' ? String(a.title ?? a.id).localeCompare(String(b.title ?? b.id), 'zh-Hans-CN') : (Number(b.updated_at ?? 0) - Number(a.updated_at ?? 0)))
+  const pinnedList = sortSessions(filtered.filter((s) => pinned.has(s.id)))
+  const regularList = sortSessions(filtered.filter((s) => !pinned.has(s.id) && !org.assignments[s.id]))
+  const groupViews = org.groups.map((g) => ({
+    g,
+    all: sessions.filter((s) => (!s.empty || s.id === sid) && (!filterWorkspace || (s.workspaceId || 'default') === workspaceId) && !pinned.has(s.id) && org.assignments[s.id] === g.id),
+    list: sortSessions(filtered.filter((s) => !pinned.has(s.id) && org.assignments[s.id] === g.id)),
+  }))
+  const visibleGroupViews = groupViews.filter((v) => !filterPinned && !(search.trim() && v.list.length === 0))
+  const topCount = filterPinned ? pinnedList.length : filtered.length
+
+  // Keyboard shortcuts: config-backed overrides + registry dispatch.
+  const persistKeybinds = (next: KeybindOverrides) => {
+    const clean = sanitizeOverrides(next)
+    setKeybindOverrides(clean)
+    try { localStorage.setItem('deapth.keybinds.cache', JSON.stringify(clean)) } catch { /* ignore */ }
+    void saveKeybindOverrides(gw, clean).then((ok) => { if (!ok) pushNotice('kb-save-err', 'Failed to save shortcuts to config.yaml', { kind: 'error', level: 'warn' }) })
+  }
+  const reloadKeybinds = async () => {
+    const next = await loadKeybindOverrides(gw)
+    setKeybindOverrides(next)
+    try { localStorage.setItem('deapth.keybinds.cache', JSON.stringify(next)) } catch { /* ignore */ }
+  }
+  reloadKeybindsRef.current = () => { void reloadKeybinds() }
+  useEffect(() => { if (conn === 'connected') { void loadSidebarOrg(); void reloadKeybinds(); setOsKind(detectOs()) } }, [conn])
+
+  const kbdHint = (id: string): string => { const a = SHORTCUT_ACTIONS.find((x) => x.id === id); if (!a) return ''; const combos = combosForAction(a, keybindOverrides, osKind); return combos.length ? formatCombo(combos[0]!, osKind) : '' }
+  const stepReasoning = async (dir: number) => {
+    const order: string[] = [...REASONING_LEVELS]
+    const idx = order.indexOf(reasoning)
+    const next = order[Math.min(order.length - 1, Math.max(0, (idx < 0 ? 0 : idx) + dir))]
+    if (!next || next === reasoning) return
+    setReasoning(next)
+    if (sid) {
+      try { await gw.rpc('session.mutate', { session_id: sid, operation: 'reasoning', payload: { effort: next } }); setConnError('') }
+      catch (e) { setConnError(String((e as Error)?.message ?? e)) }
+    }
+  }
+  const cycleSession = async (dir: number) => {
+    const list = sessions.slice().sort((a, b) => Number(b.updated_at ?? 0) - Number(a.updated_at ?? 0))
+    if (!list.length) return
+    const idx = list.findIndex((x) => x.id === sidRef.current)
+    const next = list[(idx < 0 ? 0 : (idx + dir + list.length) % list.length)]
+    if (next && next.id !== sidRef.current) await openSession(next.id)
+  }
+  const cycleProfile = async (dir: number) => {
+    let names = profiles.map((p) => p.name)
+    if (!names.length) { try { const r = await gw.rpc<{ profiles?: Array<{ name?: string }> }>('profile.list', {}); names = (r?.profiles ?? []).map((x) => String(x.name ?? '')).filter(Boolean); setProfiles((r?.profiles ?? []) as Array<{ name: string; active?: boolean; home?: string }>) } catch { /* ignore */ } }
+    if (!names.length) return
+    const idx = names.indexOf(profileName)
+    const next = names[(idx < 0 ? 0 : (idx + dir + names.length) % names.length)]
+    if (next && next !== profileName) await switchProfile(next)
+  }
+  const shortcutHandlers: ShortcutHandlers = {
+    'composer.focus': () => { composerRef.current?.focus(); if (composerRef.current) autoGrow(composerRef.current) },
+    'composer.modelPicker': () => { void toggleModelMenu() },
+    'composer.voice': () => { void toggleVoiceMode() },
+    'composer.reasoningUp': () => { void stepReasoning(1) },
+    'composer.reasoningDown': () => { void stepReasoning(-1) },
+    'composer.dictate': () => { void toggleVoiceRecord() },
+    'session.new': () => { void newSession() },
+    'session.next': () => { void cycleSession(1) },
+    'session.prev': () => { void cycleSession(-1) },
+    'session.focusSearch': () => { searchRef.current?.focus(); searchRef.current?.select() },
+    'session.togglePin': () => { if (sidRef.current) togglePin(sidRef.current) },
+    'session.archive': () => { if (sidRef.current) void archiveSession(sidRef.current) },
+    'conversation.scrollPageUp': () => { const el = transcriptRef.current; if (el) el.scrollBy({ top: -Math.round(el.clientHeight * 0.9), behavior: 'smooth' }) },
+    'conversation.scrollPageDown': () => { const el = transcriptRef.current; if (el) el.scrollBy({ top: Math.round(el.clientHeight * 0.9), behavior: 'smooth' }) },
+    'nav.commandPalette': () => { setPaletteOpen(true) },
+    'nav.settings': () => { setShowSettings(true) },
+    'keybinds.openPanel': () => { setWbSection('shortcuts'); setShowSettings(true) },
+    'nav.back': () => { void window.deapthDesktop?.browserAction('back') },
+    'nav.forward': () => { void window.deapthDesktop?.browserAction('forward') },
+    'view.tab.1': () => { setInspTab('trace'); setInspectorOpen(true) },
+    'view.tab.2': () => { setInspTab('browser'); setInspectorOpen(true) },
+    'view.tab.3': () => { setInspTab('files'); setInspectorOpen(true) },
+    'view.tab.4': () => { setInspTab('artifacts'); setInspectorOpen(true) },
+    'view.toggleSidebar': () => { setSidebarOpen((v) => !v) },
+    'view.toggleInspector': () => { setInspectorOpen((v) => !v) },
+    'view.showBrowser': () => { setInspTab('browser'); setInspectorOpen(true) },
+    'view.findInPage': () => { setFindOpen(true) },
+    'view.collapseGroups': () => { collapseAllGroups() },
+    'view.cycleSidebarGrouping': () => { collapseAllGroups() },
+    'appearance.toggleMode': () => { setTheme((t) => (t === 'paper' ? 'graphite' : 'paper')) },
+    'profile.next': () => { void cycleProfile(1) },
+    'profile.prev': () => { void cycleProfile(-1) },
+    'profile.default': () => { void switchProfile('default') },
+  }
+  useShortcuts({
+    enabled: conn === 'connected',
+    paused: shortcutCapturing || paletteOpen || showSettings || Boolean(uiPluginPreview) || Boolean(vault),
+    os: osKind,
+    overrides: keybindOverrides,
+    handlers: shortcutHandlers,
+  })
   const groupOf = (it: SlashItem) => { const k = it.kind || 'command'; if (it.text.trim() === '/help' || it.text.trim() === '/usage' || k === 'help') return { key: 'help', icon: '[?]', label: 'HELP', rank: 1 }; if (k === 'skill') return { key: 'skill', icon: '[*]', label: 'SKILLS', rank: 2 }; if (k === 'mcp') return { key: 'mcp', icon: '[@]', label: 'MCP', rank: 3 }; if (k === 'tool') return { key: 'tool', icon: '[#]', label: 'TOOLS', rank: 4 }; if (k === 'arg') return { key: 'arg', icon: '[:]', label: 'ARGS', rank: 5 }; if (k === 'command') return { key: 'command', icon: '[>]', label: 'BUILT-IN COMMANDS', rank: 0 }; return { key: 'other', icon: '[~]', label: 'OTHER', rank: 6 } }
   const slashRows = useMemo(() => { const items = slashItems.map(it => ({ it, g: groupOf(it) })).sort((a, b) => a.g.rank - b.g.rank); const rows: Array<{ kind: 'h'; g: ReturnType<typeof groupOf>; key: string } | { kind: 'i'; it: SlashItem; icon: string; key: string; idx: number }> = []; let prev = ''; let idx = 0; for (const { it, g } of items) { if (g.key !== prev) { rows.push({ kind: 'h', g, key: `h-${g.key}` }); prev = g.key } rows.push({ kind: 'i', it, icon: g.icon, key: `i-${it.text}`, idx: idx++ }) } slashOrderRef.current = rows.filter(r => r.kind === 'i').map(r => (r as Extract<typeof r, { kind: 'i' }>).it); return rows }, [slashItems])
 
-  const pinnedList = filtered.filter(s => pinned.has(s.id))
-  const regularList = filtered.filter(s => !pinned.has(s.id))
   const renderSessionRow = (s: SessionRow) => (
-    <div key={s.id} className={`session ${sid === s.id ? 'active' : ''}`} onClick={() => { if (!editingId) void openSession(s.id) }}>
-      <span className={`s-dot${sessionActivity[s.id] === 'working' ? ' working' : sessionActivity[s.id] === 'unread' ? ' unread' : ''}`} />
+    <div key={s.id} draggable
+      className={`session ${sid === s.id ? 'active' : ''} ${sessionActivity[s.id] ? sessionActivity[s.id] : ''} ${dragSessionId === s.id ? 'dragging' : ''}`}
+      onDragStart={(e) => { setDragSessionId(s.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id) }}
+      onDragEnd={() => { setDragSessionId(null); setDragOverZone(null) }}
+      onClick={() => { if (!editingId) void openSession(s.id) }}>
+      <span className="s-ic" title="Session"><ChatIcon /></span>
       <div className="s-main">
-        {editingId === s.id ? <input className="rename-input" value={editTitle} autoFocus onClick={e => e.stopPropagation()} onChange={e => setEditTitle(e.target.value)} onBlur={() => void renameSession(s.id)} onKeyDown={e => { if (e.key === 'Enter') void renameSession(s.id); if (e.key === 'Escape') setEditingId(null) }} /> : <div className="session-title" title={s.title || 'New session'} onDoubleClick={e => { e.stopPropagation(); setEditingId(s.id); setEditTitle(s.title || 'New session') }}>{s.title?.trim() || 'New session'}</div>}
+        {editingId === s.id ? <input className="rename-input" value={editTitle} autoFocus onClick={e => e.stopPropagation()} onChange={e => setEditTitle(e.target.value)} onBlur={() => void renameSession(s.id)} onKeyDown={e => { if (e.key === 'Enter') void renameSession(s.id); if (e.key === 'Escape') setEditingId(null) }} /> : <div className="session-title" title={s.title || 'New session'} onDoubleClick={e => { e.stopPropagation(); setEditingId(s.id); setEditTitle(s.title || 'New session') }}>{s.title || 'New session'}</div>}
         <div className="session-time" title={`${s.updated_at && s.started_at && s.updated_at !== s.started_at ? `Updated ${fmtSessionTime(s.updated_at)} · Started ${fmtSessionTime(s.started_at)}` : `Started ${fmtSessionTime(s.started_at ?? s.updated_at)}`}`}>{fmtSessionTime(s.updated_at ?? s.started_at)}</div>
       </div>
       <div className="s-more-wrap">
         <button className={`s-more-btn ${sessionMenuId === s.id ? 'active' : ''}`} title="More actions" aria-label="More actions" onClick={e => { e.stopPropagation(); setSessionMenuId(prev => prev === s.id ? null : s.id) }}>⋯</button>
         {sessionMenuId === s.id && <div className="s-menu" ref={sessionMenuRef} onClick={e => e.stopPropagation()}>
           <button onClick={() => { setSessionMenuId(null); togglePin(s.id) }}>{pinned.has(s.id) ? 'Unpin' : 'Pin to top'}</button>
+          {org.groups.some((g) => g.id !== org.assignments[s.id]) && <div className="menu-label">Move to group</div>}
+          {org.groups.filter((g) => g.id !== org.assignments[s.id]).map((g) => <button key={g.id} onClick={() => { setSessionMenuId(null); moveSessionToOrg(s.id, g.id) }}><span className="menu-gdot" style={{ background: g.color }} />{g.name}</button>)}
+          {org.assignments[s.id] && <button onClick={() => { setSessionMenuId(null); moveSessionToOrg(s.id, 'conv') }}>Remove from group</button>}
           <button onClick={() => { setSessionMenuId(null); setEditingId(s.id); setEditTitle(s.title || 'New session') }}>Rename</button>
           <button onClick={() => { setSessionMenuId(null); void copyText(s.id, 'Session ID') }}>Copy session ID</button>
           <button onClick={() => { setSessionMenuId(null); void exportSession(s.id) }}>Export session JSONL</button>
@@ -2350,9 +2594,8 @@ export default function App() {
       </div>
     </div>
   )
-
-  const RESTART_AREA_LABELS: Record<string, string> = { model: 'model connection params', model_providers: 'model providers', llm: 'LLM timeouts / cooldowns', skills: 'skills startup options', plugins: 'plugins enabled/disabled', terminal: 'terminal' }
-  const WB_TITLES: Record<string, string> = { appearance: T('appearance'), models: 'Models & Providers', secrets: 'Secrets & Env', agents: 'Agents & Tools', voice: 'Voice', skills: 'Skills', mcp: 'MCP Servers', plugins: 'Plugins', memory: 'Memory', cron: 'Cron', workspaces: 'Workspaces', profiles: 'Profiles', gateways: 'Gateways', about: 'About & Diagnostics' }
+  const RESTART_AREA_LABELS: Record<string, string> = { model: 'model connection params', model_providers: 'model providers', llm: 'LLM timeouts / cooldowns', skills: 'skills startup options', plugins: 'plugins enabled/disabled', terminal: 'terminal', compression: 'compression', fallback: 'fallback', credential_pool: 'credential pool', self_improve: 'self-improve', approvals: 'approvals', memory: 'memory' }
+  const WB_TITLES: Record<string, string> = { appearance: T('appearance'), shortcuts: 'Keyboard shortcuts', models: 'Models & Providers', secrets: 'Secrets & Env', agents: 'Agents & Tools', voice: 'Voice', skills: 'Skills', mcp: 'MCP Servers', plugins: 'Plugins', memory: 'Memory', cron: 'Cron', workspaces: 'Workspaces', profiles: 'Profiles', gateways: 'Gateways', about: 'About & Diagnostics' }
   const launchScreen = !bootedRef.current && conn !== 'connected'
   if (launchScreen) {
     return (<div className="launch-screen">
@@ -2378,7 +2621,6 @@ export default function App() {
     <div className="stage">
       <div className="window">
         <div className="titlebar">
-          <div className="tabs"><div className="tab active"><span className="led" /> {sid ? (sessions.find(s => s.id === sid)?.title?.trim() || 'New session') : 'Deapth'}</div></div>
           <div className="spacer" />
           <button className="icon-btn lg" title={T('settings')} aria-label={T('settings')} onClick={() => setShowSettings(true)}><IconSettings width={21} height={21} /></button>
         </div>
@@ -2387,7 +2629,7 @@ export default function App() {
             <div className="brand"><div className="brand-row"><img src={logoUrl} alt="Deapth" /><div className="brand-name"><span className="brand-deapth">DEAPTH</span><span className="brand-agent">AGENT</span></div></div><div className="brand-rule" /></div>
             <div className="ws-switcher" title="Workspace" onClick={() => setWsOpen(v => !v)}><div className="ws-ic">▣</div><div className="ws-main"><div className="ws-name">{workspaces.find(w => w.id === workspaceId)?.title || workspaceId}{workspaces.length > 0 && !workspaces.some(w => w.id === workspaceId) ? ' ⚠ workspace_missing' : ''}</div><div className="ws-path">{workspaces.find(w => w.id === workspaceId)?.projectDir || `workspace/${workspaceId}`}</div></div><span className="ws-caret">▾</span></div>
             {wsOpen && <div className="ws-pop"><input className="clarify-input ws-search" placeholder="Search workspaces…" value={wsQuery} onChange={e => setWsQuery(e.target.value)} autoFocus />{workspaces.filter(w => !wsQuery.trim() || `${w.id} ${w.title ?? ''} ${w.projectDir ?? ''}`.toLowerCase().includes(wsQuery.trim().toLowerCase())).map(w => <div key={w.id} className={`ws-opt ${w.id === workspaceId ? 'active' : ''}`} onClick={() => { setWorkspaceId(w.id); setWsOpen(false); setWsQuery('') }}><span className="wdot" /><div style={{ minWidth: 0, flex: 1 }}><div className="wname ellipsis">{w.title || w.id}</div><div className="wpath ellipsis" title={w.projectDir || w.workspaceDir || ''}>{w.projectDir || 'workspace-only'}</div></div><span className="wcount">{sessions.filter(x => (x.workspaceId || 'default') === w.id).length}</span></div>)}{workspaces.length === 0 && <div className="empty-hint">No workspaces</div>}<div style={{ display: 'flex', gap: 5, marginTop: 5 }}><button className="btn" style={{ flex: 1 }} title="Open this workspace's folder in Finder / Explorer" onClick={() => { const w = workspaces.find(x => x.id === workspaceId); const p = w?.projectDir || w?.workspaceDir; if (p) void window.deapthDesktop?.showInFolder(p) }}>Open folder</button><button className="btn" style={{ flex: 1 }} onClick={() => setWsNewOpen(v => !v)}>＋ New workspace</button></div>{wsNewOpen && <div className="ws-new-form"><input className="clarify-input" placeholder="Workspace name (e.g. My Project)" value={workspaceTitle} onChange={e => setWorkspaceTitle(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void createWorkspace() }} /><input className="clarify-input" placeholder="Project directory (optional absolute path)" value={workspaceProject} onChange={e => setWorkspaceProject(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void createWorkspace() }} /><button className="btn primary" onClick={() => void createWorkspace()}>Create workspace</button></div>}</div>}
-            <button className="new-btn" onClick={() => void newSession()}><span>＋ {T('newSession')}</span><kbd>⌘N</kbd></button>
+            <button className="new-btn" onClick={() => void newSession()}><span>＋ {T('newSession')}</span>{kbdHint('session.new') ? <kbd>{kbdHint('session.new')}</kbd> : null}</button>
             <div className="search-row" ref={filterRef}>
               <div className="search-mini"><span>⌕</span><input ref={searchRef} value={search} onChange={e => setSearch(e.target.value)} placeholder={T('search')} onKeyDown={e => { if (e.key === 'Escape') { setSearch(''); (e.target as HTMLInputElement).blur() } }} />{search ? <button className="mini-btn" title="Clear search" onClick={() => setSearch('')}>×</button> : <kbd>⌘K</kbd>}</div>
               <button className={`filter-btn ${filterOpen ? 'active' : ''}`} title="Filter & sort" aria-label="Filter and sort conversations" onClick={() => setFilterOpen(v => !v)}><IconFilter width={17} height={17} /></button>
@@ -2400,16 +2642,90 @@ export default function App() {
                   <div className="pop-opt" onClick={() => { setSortMode('title'); setFilterOpen(false) }}><span className="ck">{sortMode === 'title' ? '✓' : ''}</span> Title A→Z</div>
                 </div>}
             </div>
-            <div className="section-label"><span>{T('conversations')}</span><span>{filtered.length} <button className="mini-btn" title="Refresh sessions" onClick={() => void refreshSessions()}>↻</button></span></div>
+            <div className="shead list-head">
+              <span className="lbl">{T('conversations')}</span>
+              <span className="sn">{topCount}</span>
+              <span style={{ flex: 1 }} />
+              <button className="head-btn add" title="New group" aria-label="New group" onClick={() => { setCreatingGroup(true); setEditingGroupId(null); setNewGroupName('') }}>＋</button>
+              <button className="head-btn" title="Refresh sessions" aria-label="Refresh sessions" onClick={() => void refreshSessions()}>↻</button>
+            </div>
             <div className="history-scroll">
-              {filtered.length === 0 && <div className="empty-hint">{(search.trim() || filterPinned || filterWorkspace) ? T('noMatchingSessions') : T('noSessions')}</div>}
-              {pinnedList.length > 0 && <>
-                <div className="section-label pinned-label"><span>{T('pinned')}</span><span>{pinnedList.length}</span></div>
-                {pinnedList.map(renderSessionRow)}
-                <div className="hist-sep" />
-                <div className="section-label"><span>{T('conversations')}</span><span>{regularList.length}</span></div>
-              </>}
-              {regularList.map(renderSessionRow)}
+              {creatingGroup && (
+                <div className="group-edit">
+                  <span className="gdot" style={{ background: newGroupColor }} />
+                  <input autoFocus value={newGroupName} placeholder="Group name…" maxLength={24} onChange={e => setNewGroupName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addGroup(); if (e.key === 'Escape') { setCreatingGroup(false); setNewGroupName('') } }} />
+                  <div className="swatches">{GROUP_COLORS.map(c => <span key={c} className={`sw ${newGroupColor === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setNewGroupColor(c)} />)}</div>
+                  <button className="btn primary" style={{ height: 24, padding: '0 8px' }} onClick={addGroup}>Add</button>
+                  <button className="btn" style={{ height: 24, padding: '0 7px' }} onClick={() => { setCreatingGroup(false); setNewGroupName('') }}>✕</button>
+                </div>
+              )}
+              {creatingGroup === false && filtered.length === 0 && (
+                <div className="empty-hint">{(search.trim() || filterPinned || filterWorkspace) ? T('noMatchingSessions') : T('noSessions')}</div>
+              )}
+              <div className={`shead ${org.collapsed?.pinned ? 'collapsed' : ''}`} onClick={() => updateOrg(d => ({ ...d, collapsed: { ...d.collapsed, pinned: !d.collapsed?.pinned } }))}>
+                <span className="caret">▾</span><span className="lead">📌</span><span className="sname">{T('pinned')}</span><span className="sn">{pinnedList.length}</span>
+              </div>
+              {!org.collapsed?.pinned && (
+                <div className={`dropzone ${dragOverZone === 'pinned' ? 'pin-over' : ''}`}
+                  onDragOver={e => { if (!dragSessionId) return; e.preventDefault(); setDragOverZone('pinned') }}
+                  onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOverZone(z => z === 'pinned' ? null : z) }}
+                  onDrop={e => { e.preventDefault(); setDragOverZone(null); const id = dragSessionId || e.dataTransfer.getData('text/plain'); if (id) moveSessionToOrg(id, 'pinned'); setDragSessionId(null) }}>
+                  {pinnedList.length ? pinnedList.map(renderSessionRow) : <div className="group-empty">{search.trim() ? 'No matches' : 'Drag a session here to pin it'}</div>}
+                </div>
+              )}
+              {!filterPinned && visibleGroupViews.map(({ g, list }) => (
+                <Fragment key={g.id}>
+                  <div className={`shead group-head ${g.collapsed ? 'collapsed' : ''}`} draggable
+                    onClick={() => toggleGroupCollapsed(g.id)}
+                    onDragStart={e => { setDragGroupId(g.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', `group:${g.id}`) }}
+                    onDragEnd={() => { setDragGroupId(null); setDragOverZone(null) }}
+                    onDragOver={e => { if (dragSessionId) { e.preventDefault(); setDragOverZone(`ghead:${g.id}`) } }}
+                    onDrop={e => {
+                      if (dragSessionId) { e.preventDefault(); setDragOverZone(null); moveSessionToOrg(dragSessionId, g.id); setDragSessionId(null); return }
+                      if (dragGroupId && dragGroupId !== g.id) { e.preventDefault(); reorderGroup(dragGroupId, g.id); setDragGroupId(null) }
+                    }}>
+                    <span className="caret">▾</span>
+                    <span className="lead"><span className="gdot" style={{ background: g.color }} /></span>
+                    <span className="sname">{g.name}</span>
+                    <span className="sn">{groupViews.find(v => v.g.id === g.id)?.all.length ?? list.length}</span>
+                    <span className="gact">
+                      <button title="Edit group" onClick={e => { e.stopPropagation(); setEditingGroupId(g.id); setEditGroupName(g.name); setEditGroupColor(GROUP_COLORS.includes(g.color) ? g.color : '#5e8bff'); setCreatingGroup(false) }}>✎</button>
+                      <button title="Delete group" onClick={e => { e.stopPropagation(); deleteGroup(g.id) }}>×</button>
+                    </span>
+                  </div>
+                  {editingGroupId === g.id && (
+                    <div className="group-edit">
+                      <input autoFocus value={editGroupName} maxLength={24} onChange={e => setEditGroupName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveGroupEdit(g.id); if (e.key === 'Escape') setEditingGroupId(null) }} />
+                      <div className="swatches">{GROUP_COLORS.map(c => <span key={c} className={`sw ${editGroupColor === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setEditGroupColor(c)} />)}</div>
+                      <button className="btn primary" style={{ height: 24, padding: '0 8px' }} onClick={() => saveGroupEdit(g.id)}>Save</button>
+                      <button className="btn" style={{ height: 24, padding: '0 7px' }} onClick={() => setEditingGroupId(null)}>✕</button>
+                    </div>
+                  )}
+                  {!g.collapsed && (
+                    <div className={`group-body dropzone ${dragOverZone === g.id || dragOverZone === `ghead:${g.id}` ? 'group-over' : ''}`}
+                      onDragOver={e => { if (!dragSessionId) return; e.preventDefault(); setDragOverZone(g.id) }}
+                      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOverZone(z => z === g.id ? null : z) }}
+                      onDrop={e => { e.preventDefault(); setDragOverZone(null); const id = dragSessionId || e.dataTransfer.getData('text/plain'); if (id && !id.startsWith('group:')) moveSessionToOrg(id, g.id); setDragSessionId(null) }}>
+                      {list.length ? list.map(renderSessionRow) : <div className="group-empty">Drag sessions here</div>}
+                    </div>
+                  )}
+                </Fragment>
+              ))}
+              {!filterPinned && (
+                <>
+                  <div className={`shead ${org.collapsed?.conversations ? 'collapsed' : ''}`} onClick={() => updateOrg(d => ({ ...d, collapsed: { ...d.collapsed, conversations: !d.collapsed?.conversations } }))}>
+                    <span className="caret">▾</span><span className="lead"><ChatIcon /></span><span className="sname">{T('conversations')}</span><span className="sn">{regularList.length}</span>
+                  </div>
+                  {!org.collapsed?.conversations && (
+                    <div className={`dropzone ${dragOverZone === 'conv' ? 'over' : ''}`}
+                      onDragOver={e => { if (!dragSessionId) return; e.preventDefault(); setDragOverZone('conv') }}
+                      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOverZone(z => z === 'conv' ? null : z) }}
+                      onDrop={e => { e.preventDefault(); setDragOverZone(null); const id = dragSessionId || e.dataTransfer.getData('text/plain'); if (id) moveSessionToOrg(id, 'conv'); setDragSessionId(null) }}>
+                      {regularList.map(renderSessionRow)}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
             <div className="sidebar-footer">
               <button className={`profile ${profileOpen ? 'active' : ''}`} title="Switch profile" onClick={() => { setProfileOpen(v => !v); setWsOpen(false); void loadProfiles() }}>
@@ -2606,7 +2922,7 @@ export default function App() {
           <aside className="wb-nav">
             <div className="wb-brand" title="Drag to move" onPointerDown={startWbDrag}><img src={logoUrl} alt="Deapth" /><b>Deapth Workbench</b></div>
             <input className="wb-search" placeholder="Search settings…" value={wbSearch} onChange={e => setWbSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { setWbSearch(''); (e.target as HTMLInputElement).blur() } }} />
-            {([['appearance', T('appearance')], ['models', 'Models & Providers'], ['secrets', 'Secrets & Env'], ['agents', 'Agents & Tools'], ['voice', 'Voice'], ['skills', 'Skills'], ['mcp', 'MCP Servers'], ['plugins', 'Plugins'], ['memory', 'Memory'], ['cron', 'Cron'], ['workspaces', 'Workspaces'], ['profiles', 'Profiles'], ['gateways', 'Gateways'], ['about', 'About & Diagnostics']] as const).filter(([id, label]) => (!wbSearch.trim() || label.toLowerCase().includes(wbSearch.trim().toLowerCase())) && !(id === 'plugins' && unsupportedMethods.includes('plugins.list')) && !(id === 'skills' && unsupportedMethods.includes('skills.manage')) && !(id === 'mcp' && unsupportedMethods.includes('mcp.servers.list')) && !(id === 'agents' && unsupportedMethods.includes('subagent.roster'))).map(([id, label]) => <button key={id} className={`wb-nav-item ${wbSection === id ? 'active' : ''}`} onClick={() => setWbSection(id)}>{label}</button>)}
+            {([['appearance', T('appearance')], ['shortcuts', 'Keyboard shortcuts'], ['models', 'Models & Providers'], ['secrets', 'Secrets & Env'], ['agents', 'Agents & Tools'], ['voice', 'Voice'], ['skills', 'Skills'], ['mcp', 'MCP Servers'], ['plugins', 'Plugins'], ['memory', 'Memory'], ['cron', 'Cron'], ['workspaces', 'Workspaces'], ['profiles', 'Profiles'], ['gateways', 'Gateways'], ['about', 'About & Diagnostics']] as const).filter(([id, label]) => (!wbSearch.trim() || label.toLowerCase().includes(wbSearch.trim().toLowerCase())) && !(id === 'plugins' && unsupportedMethods.includes('plugins.list')) && !(id === 'skills' && unsupportedMethods.includes('skills.manage')) && !(id === 'mcp' && unsupportedMethods.includes('mcp.servers.list')) && !(id === 'agents' && unsupportedMethods.includes('subagent.roster'))).map(([id, label]) => <button key={id} className={`wb-nav-item ${wbSection === id ? 'active' : ''}`} onClick={() => setWbSection(id)}>{label}</button>)}
             <button className="wb-back" onClick={() => setShowSettings(false)}>← Back to chat</button>
           </aside>
           <section className="wb-content">
@@ -2689,6 +3005,7 @@ export default function App() {
                 })}</div>
               </div>)}
             </div>}
+            {wbSection === 'shortcuts' && <div className="wb-card kb-card"><ShortcutSettings gw={gw} lang={lang} os={osKind} overrides={keybindOverrides} onChange={persistKeybinds} onCapturingChange={setShortcutCapturing} /></div>}
             {wbSection === 'appearance' && <div className="wb-card">
               <div className="set-row"><label>{T('language')}</label><div className="seg"><button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>{T('english')}</button><button className={lang === 'zh' ? 'on' : ''} onClick={() => setLang('zh')}>{T('chinese')}</button></div></div>
               <div className="set-row"><label>Interface font size</label><div className="seg">{[12, 13, 14, 15, 16].map(n => <button key={n} className={uiFontSize === n ? 'on' : ''} onClick={() => setUiFontSize(n)}>{n}px</button>)}</div></div>

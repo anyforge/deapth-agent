@@ -1049,6 +1049,84 @@ export class GatewayService extends Service {
     return blocks.length ? `${cleaned.trimEnd()}\n\n${blocks.join('\n\n')}` : cleaned
   }
 
+  // ---- Sidebar organization (pins / custom groups / assignments), synced across devices ----
+  private sidebarOrgFile(): string { return join(this.deapthHome(), 'states', 'sidebar-org.json') }
+
+  private sidebarOrgDefault(): Record<string, unknown> {
+    return { version: 1, rev: 0, updated_at: 0, groups: [], assignments: {}, pinned: [], collapsed: { pinned: false, conversations: false } }
+  }
+
+  /** Validate + prune an org doc: known group ids/names/colors only, assignments & pins only for existing sessions. */
+  private normalizeSidebarOrg(input: unknown, existingSessionIds: Set<string> | null): { doc: Record<string, unknown>; changed: boolean } {
+    const d = (input && typeof input === 'object' ? input : {}) as Record<string, any>
+    const out = this.sidebarOrgDefault()
+    out.rev = Number.isFinite(Number(d.rev)) ? Math.max(0, Math.trunc(Number(d.rev))) : 0
+    out.updated_at = Number.isFinite(Number(d.updated_at)) ? Math.trunc(Number(d.updated_at)) : 0
+    const seenGroupIds = new Set<string>()
+    const groups: Array<Record<string, unknown>> = []
+    if (Array.isArray(d.groups)) {
+      for (const raw of d.groups.slice(0, 200)) {
+        if (!raw || typeof raw !== 'object') continue
+        const g = raw as Record<string, any>
+        const id = String(g.id ?? '').trim()
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || seenGroupIds.has(id)) continue
+        const name = String(g.name ?? '').trim().slice(0, 40)
+        if (!name) continue
+        const color = /^#[0-9a-fA-F]{6}$/.test(String(g.color ?? '')) ? String(g.color) : 'blue'
+        seenGroupIds.add(id)
+        groups.push({ id, name, color, order: Number.isFinite(Number(g.order)) ? Number(g.order) : groups.length, collapsed: g.collapsed === true })
+      }
+    }
+    groups.sort((a, b) => Number(a.order) - Number(b.order))
+    groups.forEach((g, i) => { g.order = i })
+    out.groups = groups
+    const assignments: Record<string, string> = {}
+    if (d.assignments && typeof d.assignments === 'object' && !Array.isArray(d.assignments)) {
+      for (const [sid, gid] of Object.entries(d.assignments as Record<string, unknown>)) {
+        if (!seenGroupIds.has(String(gid))) continue
+        if (existingSessionIds && !existingSessionIds.has(sid)) continue
+        assignments[sid] = String(gid)
+      }
+    }
+    out.assignments = assignments
+    const pinned: string[] = []
+    if (Array.isArray(d.pinned)) {
+      for (const raw of d.pinned) {
+        const sid = String(raw)
+        if (!sid || pinned.includes(sid)) continue
+        if (existingSessionIds && !existingSessionIds.has(sid)) continue
+        pinned.push(sid)
+      }
+    }
+    out.pinned = pinned
+    const c = (d.collapsed && typeof d.collapsed === 'object') ? d.collapsed as Record<string, unknown> : {}
+    out.collapsed = { pinned: c.pinned === true, conversations: c.conversations === true }
+    const changed = JSON.stringify(out) !== JSON.stringify({
+      version: d.version, rev: d.rev, updated_at: d.updated_at, groups: d.groups, assignments: d.assignments, pinned: d.pinned, collapsed: d.collapsed,
+    })
+    return { doc: out, changed }
+  }
+
+  private writeSidebarOrg(doc: Record<string, unknown>): void {
+    const file = this.sidebarOrgFile()
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
+    writeFileSync(tmp, JSON.stringify(doc, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 })
+    try { chmodSync(tmp, 0o600) } catch { /* ignore */ }
+    renameSync(tmp, file)
+  }
+
+  private async sidebarExistingSessionIds(): Promise<Set<string>> {
+    const ids = new Set<string>()
+    try { for (const s of await this.ctx.sessionPersistence.list()) ids.add(String((s.header as { id: string }).id)) } catch { /* ignore */ }
+    try { for (const s of this.ctx.sessions.list()) ids.add(String((s as unknown as { id: string }).id)) } catch { /* ignore */ }
+    return ids
+  }
+
+  private async readSidebarOrgRaw(): Promise<Record<string, unknown>> {
+    try { return JSON.parse(readFileSync(this.sidebarOrgFile(), 'utf8')) as Record<string, unknown> } catch { return this.sidebarOrgDefault() }
+  }
+
   // ---- Preview bridge: loopback reach for a REMOTE gateway (browser-origin preview) ----
   // A preview URL like http://localhost:5173 names the gateway host's loopback, not the viewer's. The client asks
   // for a short-lived lease, then tunnels raw TCP (HTTP + WebSocket/HMR) through CONNECT /preview-proxy/<lease>/.
@@ -5003,6 +5081,11 @@ export class GatewayService extends Service {
               theme,
               approvals,
               llm,
+              desktop: {
+                keybinds: {
+                  overrides: ((((full as Record<string, any>).desktop ?? {}) as Record<string, any>).keybinds?.overrides ?? {}),
+                },
+              },
               i18n: { locale: String((this.ctx as unknown as { i18n?: { locale?: string } }).i18n?.locale ?? 'en') },
             },
             ...(this.configFileMtime()),
@@ -5046,7 +5129,7 @@ export class GatewayService extends Service {
           return
         }
         const v = this.readConfigPath(mapped.path)
-        this.respond(req, { value: v === null || v === undefined ? null : String(v) })
+        this.respond(req, { value: v === null || v === undefined ? null : (typeof v === 'object' ? v : String(v)) })
         return
       }
 
@@ -5647,6 +5730,36 @@ export class GatewayService extends Service {
           pr.end()
         })
         this.respond(req, { ok })
+        return
+      }
+
+      case 'sidebar.org.get': {
+        const existingIds = await this.sidebarExistingSessionIds()
+        const { doc, changed } = this.normalizeSidebarOrg(await this.readSidebarOrgRaw(), existingIds)
+        if (changed) {
+          doc.rev = Number(doc.rev ?? 0) + 1
+          doc.updated_at = Date.now()
+          try { this.writeSidebarOrg(doc) } catch { /* ignore */ }
+        }
+        this.respond(req, { ok: true, doc })
+        return
+      }
+      case 'sidebar.org.set': {
+        const incoming = params.doc && typeof params.doc === 'object' ? params.doc : params
+        const existingIds = await this.sidebarExistingSessionIds()
+        const current = this.normalizeSidebarOrg(await this.readSidebarOrgRaw(), existingIds).doc
+        const currentRev = Number(current.rev ?? 0)
+        const baseRevRaw = params.base_rev === undefined || params.base_rev === null ? undefined : Number(params.base_rev)
+        if (baseRevRaw !== undefined && Number.isFinite(baseRevRaw) && baseRevRaw !== currentRev) {
+          this.respond(req, { ok: false, conflict: true, rev: currentRev, doc: current })
+          return
+        }
+        const { doc } = this.normalizeSidebarOrg(incoming, existingIds)
+        doc.rev = currentRev + 1
+        doc.updated_at = Date.now()
+        try { this.writeSidebarOrg(doc) } catch (e) { this.respondError(req, -32603, `sidebar.org.set failed: ${String((e as Error)?.message ?? e)}`); return }
+        this.emitEvent('sidebar.org.changed', { doc })
+        this.respond(req, { ok: true, rev: doc.rev, doc })
         return
       }
 
