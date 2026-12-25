@@ -2655,7 +2655,7 @@ export default function App() {
                 <div className="empty-hint">{(search.trim() || filterPinned || filterWorkspace) ? T('noMatchingSessions') : T('noSessions')}</div>
               )}
               <div className={`shead ${org.collapsed?.pinned ? 'collapsed' : ''}`} onClick={() => updateOrg(d => ({ ...d, collapsed: { ...d.collapsed, pinned: !d.collapsed?.pinned } }))}>
-                <span className="lead">📌</span><span className="sname">{T('pinned')}</span><span className="sn" title={`${pinnedList.length} sessions`}>{fmtSn(pinnedList.length)}</span>
+                <span className="lead">📌</span><span className="sname">{T('pinned')}</span><span className="schev" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg></span><span className="sn" title={`${pinnedList.length} sessions`}>{fmtSn(pinnedList.length)}</span>
               </div>
               {!org.collapsed?.pinned && (
                 <div className={`dropzone ${dragOverZone === 'pinned' ? 'pin-over' : ''}`}
@@ -2675,7 +2675,9 @@ export default function App() {
                   <input className="gcard-input" autoFocus value={newGroupName} placeholder="Group name…" maxLength={24} onChange={e => setNewGroupName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addGroup(); if (e.key === 'Escape') { setCreatingGroup(false); setNewGroupName('') } }} />
                   <div className="gcard-row">
                     <span className="gcard-label">Color</span>
-                    <div className="gcard-swatches">{GROUP_COLORS.map(c => <span key={c} className={`gsw ${newGroupColor === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setNewGroupColor(c)} />)}</div>
+                    <div className="gcard-swatches">{GROUP_COLORS.map(c => <span key={c} className={`gsw ${newGroupColor === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setNewGroupColor(c)} />)}<label className={`gsw custom ${GROUP_COLORS.includes(newGroupColor) ? '' : 'on'}`} style={GROUP_COLORS.includes(newGroupColor) ? undefined : { background: newGroupColor }} title="Custom color">
+                      <input type="color" value={newGroupColor} onChange={e => setNewGroupColor(e.target.value)} />
+                    </label></div>
                   </div>
                   <div className="gcard-actions">
                     <button className="btn gcard-btn" onClick={() => { setCreatingGroup(false); setNewGroupName('') }}>Cancel</button>
@@ -2695,10 +2697,10 @@ export default function App() {
                       if (dragGroupId && dragGroupId !== g.id) { e.preventDefault(); reorderGroup(dragGroupId, g.id); setDragGroupId(null) }
                     }}>
                     <span className="lead"><span className="gdot" style={{ background: g.color }} /></span>
-                    <span className="sname">{g.name}</span>
+                    <span className="sname">{g.name}</span><span className="schev" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg></span>
                     <span className="sn" title={`${groupViews.find(v => v.g.id === g.id)?.all.length ?? list.length} sessions`}>{fmtSn(groupViews.find(v => v.g.id === g.id)?.all.length ?? list.length)}</span>
                     <span className="gact">
-                      <button title="Edit group" onClick={e => { e.stopPropagation(); setEditingGroupId(g.id); setEditGroupName(g.name); setEditGroupColor(GROUP_COLORS.includes(g.color) ? g.color : '#5e8bff'); setCreatingGroup(false) }}>✎</button>
+                      <button title="Edit group" onClick={e => { e.stopPropagation(); setEditingGroupId(g.id); setEditGroupName(g.name); setEditGroupColor(/^#[0-9a-fA-F]{6}$/.test(g.color) ? g.color : '#5e8bff'); setCreatingGroup(false) }}>✎</button>
                       <button title="Delete group" onClick={e => { e.stopPropagation(); deleteGroup(g.id) }}>×</button>
                     </span>
                   </div>
@@ -2712,7 +2714,9 @@ export default function App() {
                       <input className="gcard-input" autoFocus value={editGroupName} placeholder="Group name…" maxLength={24} onChange={e => setEditGroupName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveGroupEdit(g.id); if (e.key === 'Escape') setEditingGroupId(null) }} />
                       <div className="gcard-row">
                         <span className="gcard-label">Color</span>
-                        <div className="gcard-swatches">{GROUP_COLORS.map(c => <span key={c} className={`gsw ${editGroupColor === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setEditGroupColor(c)} />)}</div>
+                        <div className="gcard-swatches">{GROUP_COLORS.map(c => <span key={c} className={`gsw ${editGroupColor === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setEditGroupColor(c)} />)}<label className={`gsw custom ${GROUP_COLORS.includes(editGroupColor) ? '' : 'on'}`} style={GROUP_COLORS.includes(editGroupColor) ? undefined : { background: editGroupColor }} title="Custom color">
+                          <input type="color" value={editGroupColor} onChange={e => setEditGroupColor(e.target.value)} />
+                        </label></div>
                       </div>
                       <div className="gcard-actions">
                         <button className="btn gcard-btn" onClick={() => setEditingGroupId(null)}>Cancel</button>
@@ -2733,7 +2737,7 @@ export default function App() {
               {!filterPinned && (
                 <>
                   <div className={`shead ${org.collapsed?.conversations ? 'collapsed' : ''}`} onClick={() => updateOrg(d => ({ ...d, collapsed: { ...d.collapsed, conversations: !d.collapsed?.conversations } }))}>
-                    <span className="lead"><ChatIcon /></span><span className="sname">{T('conversations')}</span><span className="sn" title={`${regularList.length} sessions`}>{fmtSn(regularList.length)}</span>
+                    <span className="lead"><ChatIcon /></span><span className="sname">{T('conversations')}</span><span className="schev" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg></span><span className="sn" title={`${regularList.length} sessions`}>{fmtSn(regularList.length)}</span>
                   </div>
                   {!org.collapsed?.conversations && (
                     <div className={`dropzone ${dragOverZone === 'conv' ? 'over' : ''}`}
