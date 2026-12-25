@@ -155,9 +155,7 @@ export class OpenAiAdapter extends LlmAdapter {
 
   /** prompt_cache_key is only understood by OpenAI's own API (Hermes gates it on the api.openai.com host). */
   private supportsPromptCacheKey(): boolean {
-    const u = (this.config.baseURL ?? '').trim()
-    if (!u) return true
-    try { return new URL(u).hostname.toLowerCase() === 'api.openai.com' } catch { return false }
+    return this.isOfficialOpenAI()
   }
 
   /** Build the model for this request. When fields must be injected into the request JSON body (reasoning, extra_body), wrap a custom fetch to merge them in. */
