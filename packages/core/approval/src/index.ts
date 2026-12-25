@@ -897,7 +897,10 @@ export class ApprovalService extends Service {
   private async runGuardian(command: string, description: string, patternKey: string): Promise<'approve' | 'deny' | 'escalate'> {
     if (this.guardian) return await this.guardian(command, description, patternKey)
     const llm = (this.ctx as unknown as { llm?: { stream: (opt: Record<string, unknown>) => AsyncIterable<Record<string, unknown>> } }).llm
-    if (!llm?.stream || !this.smartModel) return 'escalate'
+    const loopRoute = (this.ctx as unknown as { agentLoop?: { provider?: string; model?: string } }).agentLoop
+    const guardianModel = this.smartModel || (loopRoute?.model ? String(loopRoute.model) : '')
+    const guardianProvider = this.smartProvider || (loopRoute?.provider ? String(loopRoute.provider) : 'default')
+    if (!llm?.stream || !guardianModel) return 'escalate'
     const ac = new AbortController()
     const timer = setTimeout(() => ac.abort(), this.smartTimeoutSeconds * 1000)
     timer.unref?.()
@@ -906,8 +909,8 @@ export class ApprovalService extends Service {
       const user = `The following command was flagged as: ${description}\n\n<command>\n${stripShellCommentsForGuardian(command)}\n</command>\n\nAssess the ACTUAL risk of the shell operations in this command. Many flagged commands are false positives.\n\nRespond with exactly one word: APPROVE, DENY, or ESCALATE`
       let out = ''
       const stream = llm.stream({
-        provider: this.smartProvider,
-        model: this.smartModel,
+        provider: guardianProvider,
+        model: guardianModel,
         messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
         temperature: 0,
         maxTokens: 16,

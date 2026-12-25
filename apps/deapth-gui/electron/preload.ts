@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('deapthDesktop', {
   deleteConnection: (id: string) => ipcRenderer.invoke('deapth:connections-delete', id),
   activateConnection: (id: string | null) => ipcRenderer.invoke('deapth:connections-activate', id),
   artifactFetch: (path: string) => ipcRenderer.invoke('deapth:artifact-fetch', path),
+  probeUrl: (url: string) => ipcRenderer.invoke('deapth:probe-url', url) as Promise<{ ok: boolean; status?: number }>,
   importTheme: () => ipcRenderer.invoke('deapth:import-theme'),
   exportTheme: (theme: any) => ipcRenderer.invoke('deapth:export-theme', theme),
   listUiPlugins: () => ipcRenderer.invoke('deapth:ui-plugins-list'),

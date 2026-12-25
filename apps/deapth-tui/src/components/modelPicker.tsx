@@ -38,14 +38,22 @@ const MAX_WIDTH = 90
  *  "keep current" (empty value = no `--reasoning` flag on the emitted command).
  *  Resolved at call time so the two labelled rows follow the active language;
  *  the ladder levels are the literal `--reasoning` values and stay as-is. */
-export function reasoningPickerRows(): ReadonlyArray<{ label: string; value: string }> {
+export function reasoningPickerRows(persistentSupported = false): ReadonlyArray<{ label: string; value: string }> {
   const r = messages().pickers.model.reasoning
+  // The persistent/ultra effort row only applies when the model advertises persistent_reasoning (Hermes gates it the same way).
+  const ladder = REASONING_EFFORTS.filter(level => persistentSupported || (level as string) !== 'ultra')
 
   return [
-    ...REASONING_EFFORTS.map(level => ({ label: level, value: level })),
+    ...ladder.map(level => ({ label: level, value: level })),
     { label: r.none, value: 'none' },
     { label: r.keepCurrent, value: '' }
   ]
+}
+
+/** Whether the picked model advertises persistent reasoning (show the ultra/persistent effort row). */
+export function pickerOffersPersistent(provider: ModelOptionProvider | undefined, model: string): boolean {
+  const caps = provider?.capabilities?.[model] as Record<string, unknown> | undefined
+  return caps?.persistent_reasoning === true
 }
 
 /** False only when the catalog says the picked model has no reasoning control;
@@ -123,7 +131,7 @@ export function ModelPicker({
   const T = useT()
   const M = T.pickers.model
   const C = T.pickers.common
-  const reasoningRows = reasoningPickerRows()
+  const reasoningRows = reasoningPickerRows(pickerOffersPersistent(providers[providerIdx], pendingModel))
 
   const { stdout } = useStdout()
   // Pin the picker to a stable width so the FloatBox parent (which shrinks-

@@ -1,6 +1,6 @@
 // Shared renderer domain types (extracted from App.tsx)
 export type ThemeId = 'graphite' | 'midnight' | 'paper' | 'terminal'
-export interface SessionRow { id: string; title?: string; updated_at?: number; started_at?: number; workspaceId?: string; model?: string }
+export interface SessionRow { id: string; empty?: boolean; title?: string; updated_at?: number; started_at?: number; workspaceId?: string; model?: string }
 export interface WorkspaceRow { id: string; title?: string; projectDir?: string; workspaceDir?: string }
 export interface PendingApproval { prompt_id: string; payload: any }
 export interface SlashItem { text: string; display?: string; meta?: string; kind?: string }

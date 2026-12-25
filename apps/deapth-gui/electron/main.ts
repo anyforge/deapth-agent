@@ -219,6 +219,20 @@ app.whenReady().then(() => {
       return { ok: true, path: r.filePath }
     } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) } }
   })
+  // Reachability probe for auto-preview (runs in main, no CORS restrictions; any HTTP response counts as listening).
+  ipcMain.handle('deapth:probe-url', async (_e, url: string) => {
+    try {
+      const u = new URL(String(url))
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false }
+      const ctl = new AbortController()
+      const t = setTimeout(() => ctl.abort(), 1500)
+      try {
+        const res = await fetch(u.toString(), { method: 'GET', redirect: 'manual', signal: ctl.signal })
+        try { await res.body?.cancel() } catch { /* ignore */ }
+        return { ok: true, status: res.status }
+      } finally { clearTimeout(t) }
+    } catch { return { ok: false } }
+  })
   ipcMain.handle('deapth:artifact-fetch', async (_e, path: string) => {
     try {
       const g = currentGrant(); if (!g) return { ok: false, error: 'gateway not connected' }

@@ -47,6 +47,19 @@ node apps/deapth-tui/bin/deapth-tui.mjs
 
 完整列表见 [斜杠命令参考](/zh/reference/slash)，以运行时 `/help` 输出为准。
 
+
+## 粘贴与附件
+
+- **长文本粘贴 → 粘贴 chip**：超过阈值（行数 / 字符数，可配置）的粘贴会折叠为 `[Pasted #N]` chip，完整内容仍会发给模型；
+- **`Ctrl+P`**：展开/折叠消息下方的粘贴内容区块，查看被折叠的文本；
+- **图片**：粘贴截图或拖入图片文件，会以 `[[ Image N ]]` 附件显示并暂存到会话 uploads；
+- **文件**：拖入文件或使用 `@` 路径补全附加项目文件（路径解析限制在工作区根目录内）。
+
+## 命令一览（TUI + 网关）
+
+TUI 专属命令：`/save`、`/status`、`/branch`、`/undo`、`/rewind`、`/retry`、`/reasoning`、`/steer`、`/queue`、`/title`、`/image`、`/new`、`/help`。
+网关命令见 [斜杠命令参考](/zh/reference/slash)；运行时 `/help` 显示当前配置下实际可用的完整列表。
+
 ## 会话恢复与持久化
 
 - 会话事件、消息元数据（来源、文件更改）、Done 摘要会落盘；

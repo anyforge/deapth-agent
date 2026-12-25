@@ -13,6 +13,15 @@ import { t, WORKING_PHRASES, type Lang } from './i18n'
 
 
 
+const CODE_LANG_BY_EXT: Record<string, string> = { ts: 'ts', tsx: 'tsx', js: 'js', jsx: 'jsx', mjs: 'js', cjs: 'js', py: 'python', rb: 'ruby', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', swift: 'swift', c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', hpp: 'cpp', cs: 'csharp', php: 'php', sh: 'bash', bash: 'bash', zsh: 'zsh', sql: 'sql', css: 'css', scss: 'scss', less: 'less', vue: 'vue', svelte: 'svelte', yml: 'yaml', yaml: 'yaml', toml: 'toml', json: 'json', jsonl: 'json', xml: 'xml', html: 'html', htm: 'html', diff: 'diff', patch: 'diff' }
+function codeFence(name: string, content: string): string {
+  if (/truncated:/.test(content)) return ''
+  const m = name.toLowerCase().match(/\.([a-z0-9]+)$/)
+  const lang = m ? CODE_LANG_BY_EXT[m[1]] ?? '' : ''
+  if (!lang) return ''
+  const fence = '`'.repeat(3)
+  return `${fence}${lang}\n${content}\n${fence}`
+}
 function buildRestoredMessages(raw: any[]): ChatMsg[] {
   const out: ChatMsg[] = []
   let pendingTools: Array<{ name: string; status: string; output?: string; durationMs?: number; parallel?: boolean }> = []
@@ -23,7 +32,36 @@ function buildRestoredMessages(raw: any[]): ChatMsg[] {
   let turnStartTs: number | undefined
   const normTs = (v: any): number | undefined => { const n = Number(v); if (!Number.isFinite(n) || n <= 0) return undefined; return n < 1e12 ? n * 1000 : n }
   const textOf = (m: any) => typeof m?.text === 'string' ? m.text : typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m.content.map((b: any) => b?.text ?? '').join('') : String(m?.text ?? m?.content ?? '')
-  for (const m of Array.isArray(raw) ? raw : []) {
+  for (const row of Array.isArray(raw) ? raw : []) {
+    let m: any = row
+    if (m?.display_row === true) {
+      // Rows persisted by the TUI display snapshot (Msg shape): normalise into the transcript shape handled below.
+      if (m.kind === 'trail') {
+        for (const line of (Array.isArray(m.tools) ? m.tools : [])) {
+          const nm = String(line).replace(/^[^A-Za-z0-9_]+/, '').split(/[\s(:]/)[0] || 'tool'
+          pendingTools.push({ name: nm, status: 'done', output: String(line) })
+          pendingSteps.push({ kind: 'tool', name: nm, output: String(line), status: 'done' })
+        }
+        continue
+      }
+      if (m.kind === 'intro' || m.kind === 'panel' || m.kind === 'slash' || m.kind === 'event' || m.kind === 'image' || m.kind === 'diff') continue
+      if (m.role === 'user') {
+        const chips: string[] = []
+        for (const pt of (Array.isArray(m.pastes) ? m.pastes : [])) {
+          const lines = Number(pt?.lineCount ?? pt?.lines ?? 0)
+          chips.push(`[Pasted text #${Number(pt?.index ?? 0)}: ${Number.isFinite(lines) ? lines : 0} lines → ${String(pt?.path ?? '')}]`)
+        }
+        const txt = [String(m.text ?? ''), ...chips].filter(Boolean).join('\n')
+        const imgs = Array.isArray(m.images) ? m.images.map(String).filter(Boolean) : []
+        out.push({ role: 'user', text: txt, ...(imgs.length ? { attachments: imgs } : {}) })
+        turnStartTs = normTs(m.createdAt); pendingTools = []; pendingThinking = ''; pendingThinkingMs = 0; pendingInterims = []; pendingSteps = []
+        continue
+      }
+      m = { role: m.role === 'assistant' ? 'assistant' : 'assistant',
+        content: String(m.text ?? ''), timestamp: typeof m.createdAt === 'number' ? m.createdAt : undefined,
+        ...(m.thinking ? { thinking: m.thinking } : {}), ...(m.interim === true ? { interim: true } : {}),
+        ...(m.usage ? { usage: m.usage } : {}), ...(m.interim === true ? { tool_calls: [{}] } : {}) }
+    }
     if (m?.role === 'tool') {
       const tOut = String(m.content ?? '').slice(0, 4000); const tName = String(m.name ?? 'tool'); const tStatus = m.is_error === true ? 'error' : 'done'; const tMs = typeof m.duration_ms === 'number' ? m.duration_ms : undefined; const tPar = m.parallel === true
       pendingTools.push({ name: tName, status: tStatus, output: tOut, ...(tMs != null ? { durationMs: tMs } : {}), ...(tPar ? { parallel: true } : {}) })
@@ -76,14 +114,14 @@ function buildRestoredMessages(raw: any[]): ChatMsg[] {
 const interruptedText = (partial: string) => (partial ? `${partial}\n\n*[interrupted]*` : '*[interrupted]*')
 
 /** Reference lines appended by the composer/gateway: `[Pasted text #N: X lines → path]` and `[Attached file: name → path]`. */
-const PASTE_REF_RE = /\[Pasted text #(\d+): (\d+) lines → ([^\]\n]+)\]|\[Attached file: ([^\]\n]+?) → ([^\]\n]+)\]/g
+const PASTE_REF_RE = /\[Pasted text #(\d+): (\d+) lines → ([^\]\n]+)\]|\[Attached file: ([^\]\n]+?) → ([^\]\n]+)\]|\[Pasted #(\d+)\]/g
 type UserMsgPart =
   | { kind: 'text'; text: string }
   | { kind: 'paste'; id: number; lines: number; path: string }
   | { kind: 'file'; name: string; path: string }
 /** Split a user message into plain text + paste/attachment reference chips (Hermes-style). */
 function parseUserMessage(text: string): UserMsgPart[] {
-  if (!text.includes('[Pasted text #') && !text.includes('[Attached file:')) return [{ kind: 'text', text }]
+  if (!text.includes('[Pasted text #') && !text.includes('[Attached file:') && !/\[Pasted #\d+\]/.test(text)) return [{ kind: 'text', text }]
   const out: UserMsgPart[] = []
   let last = 0
   const re = new RegExp(PASTE_REF_RE.source, 'g')
@@ -92,6 +130,7 @@ function parseUserMessage(text: string): UserMsgPart[] {
     const before = text.slice(last, m.index).replace(/\n+$/, '')
     if (before.trim()) out.push({ kind: 'text', text: before })
     if (m[1] !== undefined) out.push({ kind: 'paste', id: Number(m[1]), lines: Number(m[2]), path: String(m[3]).trim() })
+    else if (m[6] !== undefined) out.push({ kind: 'paste', id: Number(m[6]), lines: 0, path: '' })
     else out.push({ kind: 'file', name: String(m[4]).trim(), path: String(m[5]).trim() })
     last = m.index + m[0].length
     while (text[last] === '\n') last += 1
@@ -111,7 +150,7 @@ function UserBubble({ msg, onOpen }: { msg: ChatMsg; onOpen: (label: string, pat
       {parts.map((p, j) => p.kind === 'text'
         ? <span key={j}>{p.text}</span>
         : p.kind === 'paste'
-          ? <button type="button" className="msg-paste-chip" key={j} title={p.path} onClick={() => onOpen(`Pasted text #${p.id}`, p.path)}>📋 <span className="ellipsis">Pasted #{p.id} · {p.lines} lines</span></button>
+          ? <button type="button" className="msg-paste-chip" key={j} title={p.path || 'pasted text'} onClick={() => { if (p.path) onOpen(`Pasted text #${p.id}`, p.path) }}>📋 <span className="ellipsis">Pasted #{p.id}{p.lines ? ` · ${p.lines} lines` : ''}</span></button>
           : <button type="button" className="msg-paste-chip" key={j} title={p.path} onClick={() => onOpen(p.name, p.path)}>📎 <span className="ellipsis">{p.name}</span></button>)}
       {attachments.length > 0 && <span className="msg-att-row">{attachments.map((f, k) => <span key={k} className="msg-paste-chip att" title={f}>📎 <span className="ellipsis">{String(f).split('/').pop()}</span></span>)}</span>}
     </>
@@ -119,7 +158,7 @@ function UserBubble({ msg, onOpen }: { msg: ChatMsg; onOpen: (label: string, pat
 }
 
 type PreviewTab = 'trace' | 'browser' | 'files' | 'artifacts'
-interface SessionPreviewState { inspectorOpen?: boolean; inspTab?: PreviewTab; browserUrl?: string; browserInput?: string; preview?: { name: string; path: string } }
+interface SessionPreviewState { inspectorOpen?: boolean; inspTab?: PreviewTab; browserUrl?: string; browserInput?: string; preview?: { name: string; path: string; mime?: string } }
 interface WbBounds { x: number; y: number; w: number; h: number }
 const clampWbBounds = (b: WbBounds): WbBounds => {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280; const vh = typeof window !== 'undefined' ? window.innerHeight : 900
@@ -447,8 +486,11 @@ export default function App() {
   const [input, setInput] = useState('')
   const [search, setSearch] = useState('')
   const [sortMode, setSortMode] = useState<'recent' | 'title'>('recent')
-  const [pinned, setPinned] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem('deapth.pinned') || '[]')) } catch { return new Set() } })
+  // Client storage is scoped by profile + connection so pins and the last session don't leak across profiles/gateways.
+  const scopeKey = (base: string) => { try { return `${base}:${encodeURIComponent(profileName || 'default')}@${encodeURIComponent(location.origin || 'app')}` } catch { return base } }
+  const [pinned, setPinned] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem(scopeKey('deapth.pinned')) || '[]')) } catch { return new Set() } })
   const [sessionMenuId, setSessionMenuId] = useState<string | null>(null)
+  const [sessionActivity, setSessionActivity] = useState<Record<string, 'working' | 'unread'>>({})
   const sessionMenuRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => { if (!sessionMenuId) return; const h = (e: PointerEvent) => { if (sessionMenuRef.current && !sessionMenuRef.current.contains(e.target as Node)) setSessionMenuId(null) }; document.addEventListener('pointerdown', h); return () => document.removeEventListener('pointerdown', h) }, [sessionMenuId])
   const [filterPinned, setFilterPinned] = useState(false)
@@ -458,8 +500,12 @@ export default function App() {
   const [fileErr, setFileErr] = useState('')
   const [artifactItems, setArtifactItems] = useState<Array<{ name: string; is_dir?: boolean; size?: number; mime?: string; path?: string }>>([])
   const [artifactRev, setArtifactRev] = useState(0)
+  const [artifactDir, setArtifactDir] = useState('')
+  const [artifactRoot, setArtifactRoot] = useState('')
+  const [artifactThumbs, setArtifactThumbs] = useState<Record<string, string>>({})
   const [artifactErr, setArtifactErr] = useState('')
-  const [preview, setPreview] = useState<{ name: string; path: string; kind: 'text' | 'image' | 'none'; content: string; error?: string; mime?: string } | null>(null)
+  const [preview, setPreview] = useState<{ name: string; path: string; kind: 'text' | 'image' | 'html' | 'pdf' | 'svg' | 'none'; content: string; error?: string; mime?: string } | null>(null)
+  const previewB64Ref = useRef<string>('')
   const [showSettings, setShowSettings] = useState(false)
   const [wbSearch, setWbSearch] = useState('')
   const [wbBounds, setWbBounds] = useState<WbBounds>(() => loadWbBounds())
@@ -529,6 +575,8 @@ export default function App() {
   const [connProbeMsg, setConnProbeMsg] = useState('')
   const [gatewayRestarting, setGatewayRestarting] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [findOpen, setFindOpen] = useState(false)
+  const [findQuery, setFindQuery] = useState('')
   const [paletteQuery, setPaletteQuery] = useState('')
   const [doctorOut, setDoctorOut] = useState('')
   const [doctorBusy, setDoctorBusy] = useState(false)
@@ -578,6 +626,9 @@ export default function App() {
   useEffect(() => { if (!filterOpen) return; const h = (e: PointerEvent) => { if (filterRef.current && !filterRef.current.contains(e.target as Node)) setFilterOpen(false) }; document.addEventListener('pointerdown', h); return () => document.removeEventListener('pointerdown', h) }, [filterOpen])
   const [ctxChars, setCtxChars] = useState(0)
   const [attachments, setAttachments] = useState<string[]>([])
+  const [pasteLimits, setPasteLimits] = useState({ lines: 5, chars: 2000 })
+  const dragDepthRef = useRef(0)
+  const slashNamesRef = useRef<Set<string>>(new Set())
   const [pasteChips, setPasteChips] = useState<Array<{ id: number; lines: number; path: string }>>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
@@ -637,7 +688,7 @@ export default function App() {
     }
     const obs = new MutationObserver(enhance); obs.observe(document.body, { childList: true, subtree: true }); enhance(); return () => obs.disconnect()
   }, [])
-  useEffect(() => { if (sid) localStorage.setItem('deapth.lastSession', sid) }, [sid])
+  useEffect(() => { if (sid) localStorage.setItem(scopeKey('deapth.lastSession'), sid) }, [sid])
   useEffect(() => {
     if (!recording) return
     const started = Date.now(); setRecordMs(0)
@@ -649,7 +700,7 @@ export default function App() {
     try { const r = await gw.rpc<any>('voice.toggle', { ...(sid ? { session_id: sid } : {}) }); const m = String(r?.mode ?? (voiceMode === 'off' ? 'on' : 'off')); setVoiceMode(m); if (r?.error) setConnError(String(r.error)) } catch (e) { setConnError(String((e as Error)?.message ?? e)) }
   }
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); void toggleVoiceMode() } }
+    const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); void toggleVoiceMode() } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setFindOpen(true) } }
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey)
   }, [sid, voiceMode])
   useEffect(() => { if (inspTab !== 'browser' && inspTab !== 'trace' && inspTab !== 'files' && inspTab !== 'artifacts') setInspTab('trace') }, [sid])
@@ -928,12 +979,23 @@ export default function App() {
   useEffect(() => { if (showSettings && wbSection === 'models' && conn === 'connected' && modelInfo.model) void gw.rpc<any>('model.capabilities', { provider: modelInfo.provider || 'default', model: modelInfo.model }).then(r => { if (r?.ok) setModelCaps(r) }).catch(() => { /* optional */ }) }, [showSettings, wbSection, conn, modelInfo.provider, modelInfo.model, configRev])
   useEffect(() => { if (conn === 'connected') bootedRef.current = true }, [conn])
   useEffect(() => {
+    if (!preview || preview.kind === 'none' || preview.error || !preview.path) return
+    const p = preview.path, nm = preview.name, mime = preview.mime
+    const timer = window.setInterval(() => {
+      void window.deapthDesktop?.artifactFetch(p).then(r => {
+        if (!r?.ok || !r.base64) return
+        if (previewB64Ref.current && r.base64 !== previewB64Ref.current) void openPreview(nm, p, mime)
+      }).catch(() => { /* ignore */ })
+    }, 2500)
+    return () => window.clearInterval(timer)
+  }, [preview?.path, preview?.kind, preview?.error])
+  useEffect(() => {
     if (!sid || previewRestoringRef.current) return
     savePreviewEntry(sid, {
       inspectorOpen, inspTab, browserUrl, browserInput,
-      ...(preview ? { preview: { name: preview.name, path: preview.path } } : {}),
+      ...(preview ? { preview: { name: preview.name, path: preview.path, ...(preview.mime ? { mime: preview.mime } : {}) } } : {}),
     })
-  }, [sid, inspectorOpen, inspTab, browserUrl, browserInput, preview?.name, preview?.path])
+  }, [sid, inspectorOpen, inspTab, browserUrl, browserInput, preview?.name, preview?.path, preview?.mime])
 
   useEffect(() => {
     const el = transcriptRef.current; if (!el) return
@@ -946,10 +1008,26 @@ export default function App() {
     if (!slashOpen || conn !== 'connected') return
     const raw = input.startsWith('/') ? input : '/'
     const timer = setTimeout(() => {
-      gw.rpc<{ items?: SlashItem[] }>('complete.slash', { text: raw }).then(r => { if (Array.isArray(r.items) && r.items.length > 0) setSlashItems(r.items) }).catch(() => { /* keep fallback */ })
+      gw.rpc<{ items?: SlashItem[] }>('complete.slash', { text: raw }).then(r => {
+        const items = Array.isArray(r.items) ? r.items : []
+        setSlashItems(items)
+        setSlashSel(sel => Math.min(sel, Math.max(0, items.length - 1)))
+      }).catch(() => { /* keep fallback */ })
     }, 60)
     return () => clearTimeout(timer)
   }, [input, slashOpen, conn])
+  useEffect(() => {
+    if (conn !== 'connected') return
+    // Paste-collapse thresholds come from the gateway config (shared policy with the TUI).
+    gw.rpc<{ config?: { paste_collapse_threshold?: number | string; paste_collapse_char_threshold?: number | string } }>('config.get', { key: 'full' }).then(r => {
+      const c = r?.config ?? {}
+      const lines = Number(c.paste_collapse_threshold); const chars = Number(c.paste_collapse_char_threshold)
+      setPasteLimits({ lines: Number.isFinite(lines) && lines > 0 ? lines : 5, chars: Number.isFinite(chars) && chars > 0 ? chars : 2000 })
+    }).catch(() => { /* keep defaults */ })
+    gw.rpc<{ items?: Array<{ text?: string }> }>('complete.slash', { text: '/' }).then(r => {
+      slashNamesRef.current = new Set((r?.items ?? []).map(i => String(i.text ?? '').split(/\s+/)[0]).filter(Boolean))
+    }).catch(() => { /* keep builtin fallback */ })
+  }, [conn])
   useEffect(() => {
     if (!slashOpen) return
     const h = (e: PointerEvent) => { const t = e.target as Element | null; if (!t || typeof t.closest !== 'function') { setSlashOpen(false); return } if (t.closest('.slash-pop') || t.closest('.slash-btn')) return; setSlashOpen(false) }
@@ -969,20 +1047,31 @@ export default function App() {
   const scanLocalPreview = (text: string) => {
     if (!text) return
     const urls = text.match(/https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/[^\s)\]"'<>]*)?/gi) ?? []
+    const candidates: string[] = []
     for (const raw of urls) {
       const u = raw.replace(/[.,;:]+$/, '')
       if (autoPreviewedRef.current.has(u)) continue
       autoPreviewedRef.current.add(u)
-      // Only auto-open when something is actually listening: a URL merely mentioned inside
-      // file contents (e.g. a script's "http://127.0.0.1:8080/health") must not pop a blank preview.
-      const probe = new AbortController()
-      const timer = window.setTimeout(() => probe.abort(), 1200)
-      void fetch(u, { method: 'GET', mode: 'no-cors', cache: 'no-store', signal: probe.signal })
-        .then(() => { if (!probe.signal.aborted) openPreviewUrl(u) })
-        .catch(() => { /* not reachable — skip */ })
-        .finally(() => window.clearTimeout(timer))
-      break
+      candidates.push(u)
     }
+    if (!candidates.length) return
+    // Only auto-open when something is actually listening: a URL merely mentioned inside
+    // file contents (e.g. a script's "http://127.0.0.1:8080/health") must not pop a blank preview.
+    void (async () => {
+      for (const u of candidates.slice(0, 5)) {
+        let reachable = false
+        try {
+          if (window.deapthDesktop?.probeUrl) {
+            const pr = await window.deapthDesktop.probeUrl(u)
+            reachable = Boolean(pr?.ok)
+          } else {
+            const probe = new AbortController(); const timer = window.setTimeout(() => probe.abort(), 1200)
+            try { await fetch(u, { method: 'GET', mode: 'no-cors', cache: 'no-store', signal: probe.signal }); reachable = true } catch { reachable = false } finally { window.clearTimeout(timer) }
+          }
+        } catch { reachable = false }
+        if (reachable) { openPreviewUrl(u); return }
+      }
+    })()
   }
   useEffect(() => {
     const h = (e: Event) => { const u = String((e as CustomEvent)?.detail?.url ?? ''); if (u) openPreviewUrl(u) }
@@ -991,6 +1080,14 @@ export default function App() {
     return () => { window.removeEventListener('deapth-open-preview', h); window.removeEventListener('deapth-open-file-preview', fh) }
   }, [])
   const handleEvent = (ev: GatewayEvent) => {
+    // Background sessions: show a working/unread badge instead of dropping their events silently.
+    const bgSid = String((ev as unknown as { session_id?: string }).session_id ?? '')
+    if (bgSid && bgSid !== sidRef.current) {
+      const t = String(ev.type ?? '')
+      if (t === 'turn_end' || t === 'message.complete') setSessionActivity(prev => (prev[bgSid] === 'unread' ? prev : { ...prev, [bgSid]: 'unread' }))
+      else if (t === 'message.delta' || t === 'tool_started' || t === 'tool_result' || t === 'turn.started' || t === 'assistant/thinking') setSessionActivity(prev => (prev[bgSid] === 'working' ? prev : { ...prev, [bgSid]: 'working' }))
+    }
+
     const p: any = ev.payload ?? {}
     const evSid = ev.session_id
     if (ev.type === 'session.title') { if (evSid && p.title) { setSessions(prev => prev.map(x => x.id === evSid ? { ...x, title: String(p.title), updated_at: Date.now() } : x)) } return }
@@ -1176,10 +1273,10 @@ export default function App() {
       await refreshWorkspaces()
       void loadProfiles()
       const rows = await refreshSessions()
-      const last = localStorage.getItem('deapth.lastSession')
+      const last = localStorage.getItem(scopeKey('deapth.lastSession'))
       if (last && !sidRef.current) {
         if (rows.some(x => x.id === last)) void openSession(last)
-        else { localStorage.removeItem('deapth.lastSession'); setConnError('Previous session not found — started a fresh draft') }
+        else { localStorage.removeItem(scopeKey('deapth.lastSession')); setConnError('Previous session not found — started a fresh draft') }
       } else if (sidRef.current) {
         // Reconnect / gateway restart: resync the open session (clears a stuck busy state, picks up missed events).
         if (rows.some(x => x.id === sidRef.current)) void openSession(sidRef.current)
@@ -1213,6 +1310,7 @@ export default function App() {
   }, [conn])
 
   const newSession = async (): Promise<string | null> => {
+    if (sid && messages.length === 0 && attachments.length === 0 && pasteChips.length === 0 && !busy) { setOnboarding(false); return sid }
     try {
       const r = await gw.rpc<{ session_id: string }>('session.create', { source: 'desktop', request_id: `gui-${Date.now()}`, workspaceId })
       interruptedRef.current = null; setSid(r.session_id); setMessages([]); setTrace([]); setStreamText(''); setActivity([]); setBusy(false); setOnboarding(false)
@@ -1226,6 +1324,7 @@ export default function App() {
 
   const openSession = async (id: string) => {
     switchStartRef.current = performance.now()
+    setSessionActivity(prev => { if (!prev[id]) return prev; const n = { ...prev }; delete n[id]; return n })
     setPasteChips([]); setAttachments([]); pasteSeqRef.current = 0
     autoPreviewedRef.current.clear()
     try {
@@ -1268,7 +1367,7 @@ export default function App() {
       setInspectorOpen(Boolean(savedPreview?.inspectorOpen))
       setInspTab(savedPreview?.inspTab === 'browser' || savedPreview?.inspTab === 'files' || savedPreview?.inspTab === 'artifacts' ? savedPreview.inspTab : 'trace')
       setBrowserUrl(String(savedPreview?.browserUrl || '')); setBrowserInput(String(savedPreview?.browserInput || savedPreview?.browserUrl || '')); setBrowserError('')
-      if (savedPreview?.preview?.path) { void openPreview(savedPreview.preview.name, savedPreview.preview.path) } else setPreview(null)
+      if (savedPreview?.preview?.path) { void openPreview(savedPreview.preview.name, savedPreview.preview.path, savedPreview.preview.mime) } else setPreview(null)
       window.setTimeout(() => { previewRestoringRef.current = false }, 0)
       interruptedRef.current = null; setSid(id); setMessages(msgs); setStreamText(''); setActivity([]); setBusy(Boolean(r.running))
       const hasUser = mapped.some(x => x.type === 'user/message' || x.type === 'message.user')
@@ -1288,7 +1387,23 @@ export default function App() {
     if (!prevUser) return
     try { interruptedRef.current = null; setMessages(prev => [...prev, { role: 'user', text: prevUser.text }]); appendLocalTrace('user/message', { content: prevUser.text }); setCtxChars(c => c + prevUser.text.length + 24); setBusy(true); turnStartRef.current = Date.now(); await gw.rpc('prompt.submit', { session_id: sid, text: prevUser.text, early_admission: true }) } catch (e) { setBusy(false); setConnError(String((e as Error)?.message ?? e)) }
   }
+  const executeSlashCommand = async (raw: string) => {
+    const cmd = raw.trim(); if (!cmd) return
+    setSlashOpen(false)
+    try {
+      let target = sid
+      if (!target) { target = await newSession(); if (!target) return }
+      const r = await gw.rpc<{ output?: string | null }>('slash.exec', { command: cmd.startsWith('/') ? cmd : `/${cmd}`, session_id: target })
+      const out = String(r?.output ?? '').trim()
+      const name = cmd.replace(/^\//, '').split(/\s+/)[0]
+      setMessages(prev => [...prev, { role: 'assistant', text: out || `/${name} — done`, ts: Date.now() }])
+    } catch (e) { setConnError(`/${cmd.replace(/^\//, '').split(/\s+/)[0]} failed: ${String((e as Error)?.message ?? e)}`) }
+  }
   const submit = async () => {
+    const firstToken = input.trim().split(/\s+/)[0] || ''
+    if (input.trim() && !input.includes('\n') && firstToken.startsWith('/') && (slashNamesRef.current.has(firstToken) || /^\/(help|model|reasoning|compress|approve|deny|workspace|skills|usage|new|clear|status|save|export|memory|sessions|tools|config)$/i.test(firstToken))) {
+      const cmd = input.trim(); setInput(''); setSlashOpen(false); resetComposerHeight(); void executeSlashCommand(cmd); return
+    }
     const pastes = pasteChips.slice()
     const atts = attachments.slice()
     const text = [input.trim(), ...pastes.map(p => `[Pasted text #${p.id}: ${p.lines} lines → ${p.path}]`)].filter(Boolean).join('\n')
@@ -1340,12 +1455,33 @@ export default function App() {
       setConnError(`Send failed: ${String((e as Error)?.message ?? e)} — draft restored`)
     }
   }
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files')
+    const onEnter = (e: DragEvent) => { if (!hasFiles(e)) return; dragDepthRef.current += 1; setDragOver(true) }
+    const onLeave = (e: DragEvent) => { if (!hasFiles(e)) return; dragDepthRef.current = Math.max(0, dragDepthRef.current - 1); if (dragDepthRef.current === 0) setDragOver(false) }
+    const onOver = (e: DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy' }
+    const onDrop = (e: DragEvent) => {
+      if (e.defaultPrevented) return
+      dragDepthRef.current = 0; setDragOver(false)
+      const files = Array.from(e.dataTransfer?.files ?? [])
+      if (files.length) {
+        e.preventDefault()
+        const paths = files.map(f => window.deapthDesktop?.pathForFile(f) || '').filter(Boolean)
+        if (paths.length) void stageAttachments(paths).then(addAttachments)
+        return
+      }
+      const uri = e.dataTransfer?.getData('text/uri-list') ?? ''
+      if (uri.trim()) { e.preventDefault(); insertTextAtCursor(uri.split(/\r?\n/).find(l => l && !l.startsWith('#')) ?? uri) }
+    }
+    window.addEventListener('dragenter', onEnter); window.addEventListener('dragleave', onLeave); window.addEventListener('dragover', onOver); window.addEventListener('drop', onDrop)
+    return () => { window.removeEventListener('dragenter', onEnter); window.removeEventListener('dragleave', onLeave); window.removeEventListener('dragover', onOver); window.removeEventListener('drop', onDrop) }
+  }, [sid])
   const onDropFiles = (e: React.DragEvent) => {
     e.preventDefault(); setDragOver(false)
     const files = Array.from(e.dataTransfer?.files ?? [])
     if (!files.length) return
     const paths = files.map(f => window.deapthDesktop?.pathForFile(f) || '').filter(Boolean)
-    if (paths.length) void stageAttachments(paths).then(staged => setAttachments(prev => [...prev, ...staged].slice(0, 8)))
+    if (paths.length) void stageAttachments(paths).then(addAttachments)
   }
   const openUiPluginPreview = async (p: { key: string; name: string; permissions?: string[] }) => {
     setUiPluginPreviewErr('')
@@ -1365,7 +1501,13 @@ export default function App() {
     if (!r?.ok) { setPreview({ name, path, kind: 'none', content: '', error: r?.error || 'preview unavailable' }); return }
     const mime = r.mime || knownMime || 'application/octet-stream'
     const b64 = r.base64 || ''
+    previewB64Ref.current = b64
+    if (mime.startsWith('image/svg')) { setPreview({ name, path, kind: 'svg', content: `data:image/svg+xml;base64,${b64}`, mime }); return }
     if (mime.startsWith('image/')) { setPreview({ name, path, kind: 'image', content: `data:${mime};base64,${b64}`, mime }); return }
+    if (mime === 'application/pdf') { setPreview({ name, path, kind: 'pdf', content: `data:application/pdf;base64,${b64}`, mime }); return }
+    if (mime === 'text/html' || mime.startsWith('text/html')) {
+      try { const bin = atob(b64); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0)); setPreview({ name, path, kind: 'html', content: new TextDecoder().decode(bytes.slice(0, 400_000)), mime }); return } catch { /* fall through */ }
+    }
     const textLikeMime = mime.startsWith('text/') || /json|xml|javascript|typescript|yaml|markdown|svg/.test(mime)
     const textLikeName = /\.(md|markdown|txt|json|jsonl|ya?ml|toml|ini|cfg|conf|env|log|csv|tsv|ts|tsx|js|jsx|mjs|cjs|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|bash|zsh|fish|sql|html?|css|scss|less|vue|svelte|xml|svg|diff|patch)$/i.test(name)
     if (textLikeMime || (mime === 'application/octet-stream' && textLikeName)) {
@@ -1391,23 +1533,30 @@ export default function App() {
   const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const cd = e.clipboardData
     const txt = cd?.getData('text/plain') ?? ''
+    // Images / files win over text (Hermes composer: file/image path runs before text).
+    const hasImage = Boolean((cd?.items && Array.from(cd.items).some(it => it.type.startsWith('image/'))) || (cd?.files && Array.from(cd.files).some(f => f.type.startsWith('image/'))))
+    if (hasImage) {
+      e.preventDefault()
+      // Gateway clipboard.paste: session-tagged uploads/ + platform handlers (Hermes parity); Electron IPC is the fallback.
+      try {
+        const r = await gw.rpc<{ attached?: boolean; path?: string; message?: string }>('clipboard.paste', { ...(sid ? { session_id: sid } : {}) })
+        if (r?.attached && r.path) { addAttachments([String(r.path)]); return }
+        if (r?.message && !txt) pushNotice('clip-err', `Clipboard image: ${r.message}`, { kind: 'error', level: 'warn' })
+      } catch { /* fall back to the Electron IPC below */ }
+      const saved = await window.deapthDesktop?.saveClipboardImage()
+      if (saved) addAttachments([saved])
+      else if (!txt) pushNotice('clip-err', 'Clipboard paste failed — no image could be attached', { kind: 'error', level: 'warn' })
+      return
+    }
     if (!txt) {
-      // Screenshot / copied image → saved as a PNG and attached (Hermes composer supports pasted images).
-      const hasImage = Boolean((cd?.items && Array.from(cd.items).some(it => it.type.startsWith('image/'))) || (cd?.files && Array.from(cd.files).some(f => f.type.startsWith('image/'))))
-      if (hasImage) {
-        e.preventDefault()
-        const saved = await window.deapthDesktop?.saveClipboardImage()
-        if (saved) { const staged = await stageAttachments([saved]); setAttachments(prev => [...prev, ...staged].slice(0, 8)) }
-        return
-      }
       // Finder-copied files (File objects that still carry a path) are attached like dropped files.
       const files = Array.from(cd?.files ?? []).map(f => window.deapthDesktop?.pathForFile(f) || '').filter(Boolean)
-      if (files.length) { e.preventDefault(); const staged = await stageAttachments(files); setAttachments(prev => [...prev, ...staged].slice(0, 8)) }
+      if (files.length) { e.preventDefault(); const staged = await stageAttachments(files); addAttachments(staged) }
       return
     }
     const normalized = txt.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
     const lineCount = normalized.split('\n').length
-    const over = lineCount > 5 || normalized.length >= 2000
+    const over = lineCount > pasteLimits.lines || normalized.length >= pasteLimits.chars
     if (!over) return
     e.preventDefault()
     const seq = ++pasteSeqRef.current
@@ -1441,7 +1590,17 @@ export default function App() {
     }
     return out
   }
-  const pickAttachments = async () => { try { const files = await window.deapthDesktop?.pickFiles(); if (files?.length) { const staged = await stageAttachments(files); setAttachments(prev => [...prev, ...staged].slice(0, 8)) } } catch { /* ignore */ } }
+  const addAttachments = (paths: string[]) => {
+    if (!paths.length) return
+    setAttachments(prev => {
+      const seen = new Set(prev)
+      const fresh = paths.filter(p => p && !seen.has(p) && (seen.add(p), true))
+      const room = Math.max(0, 8 - prev.length)
+      if (fresh.length > room) setTimeout(() => pushNotice('attach-limit', `At most 8 attachments per message — ${fresh.length - room} skipped`, { kind: 'error', level: 'warn' }), 0)
+      return [...prev, ...fresh.slice(0, room)]
+    })
+  }
+  const pickAttachments = async () => { try { const files = await window.deapthDesktop?.pickFiles(); if (files?.length) { const staged = await stageAttachments(files); addAttachments(staged) } } catch { /* ignore */ } }
   const renameSession = async (id: string) => {
     const title = editTitle.trim(); if (!title) { setEditingId(null); return }
     try { await gw.rpc('session.mutate', { session_id: id, operation: 'rename', payload: { title } }); setEditingId(null); await refreshSessions() } catch (e) { setConnError(String((e as Error)?.message ?? e)) }
@@ -1592,7 +1751,12 @@ export default function App() {
     }
     return ids
   }, [activity])
-  const visibleMessages = useMemo(() => (showAllMessages || messages.length <= 200 ? messages : messages.slice(-200)), [messages, showAllMessages])
+  const visibleMessages = useMemo(() => {
+    const base = showAllMessages || messages.length <= 200 ? messages : messages.slice(-200)
+    const q = findQuery.trim().toLowerCase()
+    if (!q) return base
+    return base.filter(m => String(m.text ?? '').toLowerCase().includes(q) || String(m.summary?.thinking ?? '').toLowerCase().includes(q))
+  }, [messages, showAllMessages, findQuery])
   const lastAssistantText = useMemo(() => [...messages].reverse().find(m => m.role === 'assistant')?.text ?? '', [messages])
   const toggleSpeak = () => {
     try {
@@ -1865,7 +2029,52 @@ export default function App() {
     try { await gw.rpc('workspace.create', { id, title: workspaceTitle.trim(), ...(workspaceProject.trim() ? { projectDir: workspaceProject.trim() } : {}) }); setWorkspaceTitle(''); setWorkspaceProject(''); await refreshWorkspaces(); setWorkspaceId(id); setWsOpen(false); setWsNewOpen(false) }
     catch (e) { setConnError(String((e as Error)?.message ?? e)) }
   }
-  const setActiveWorkspace = async (id: string) => { try { await gw.rpc('workspace.setActive', { id }); setWorkspaceId(id); await refreshWorkspaces() } catch (e) { setConnError(String((e as Error)?.message ?? e)) } }
+  const setActiveWorkspace = async (id: string) => {
+    try {
+      await gw.rpc('workspace.setActive', { id })
+      setWorkspaceId(id)
+      await refreshWorkspaces()
+      // Scope the transcript to the workspace: close a session opened in another workspace and start a fresh draft.
+      if (sidRef.current) {
+        setSid(null); setMessages([]); setTrace([]); setBusy(false); setStreamText(''); setActivity([]); setPreview(null); setInspectorOpen(false)
+        pushNotice('ws', 'Switched workspace — started a fresh draft (the previous session stays in its workspace)', { kind: 'export', level: 'info', ttlMs: 4000 })
+      }
+    } catch (e) { setConnError(String((e as Error)?.message ?? e)) }
+  }
+  const exportSessionMarkdown = async (targetSid?: string) => {
+    const exportId = targetSid || sid
+    if (!exportId) return
+    try {
+      const r = await gw.rpc<any>('session.export', { session_id: exportId, format: 'markdown' })
+      const saved = await window.deapthDesktop?.saveFile({ defaultName: String(r?.suggested_filename || `${exportId}.md`), content: String(r?.content || ''), filters: [{ name: 'Markdown', extensions: ['md'] }] })
+      if (saved?.ok) pushNotice('export', `Exported session Markdown → ${saved.path}`, { kind: 'export', level: 'info', ttlMs: 4000 })
+      else if (!saved?.canceled) setConnError(saved?.error || 'export failed')
+    } catch (e) { setConnError(String((e as Error)?.message ?? e)) }
+  }
+  const archiveSession = async (id: string) => {
+    try {
+      await gw.rpc('session.archive', { session_id: id, value: true })
+      if (sidRef.current === id) { setSid(null); setMessages([]); setTrace([]) }
+      await refreshSessions()
+      pushNotice('arch', 'Session archived', { kind: 'export', level: 'info', ttlMs: 3000 })
+    } catch (e) { setConnError(String((e as Error)?.message ?? e)) }
+  }
+  const branchSession = async (id: string) => {
+    try {
+      const r = await gw.rpc<any>('session.mutate', { session_id: id, operation: 'branch' })
+      const nid = r?.result?.branched_session_id ?? r?.branched_session_id
+      await refreshSessions()
+      if (nid) { await openSession(String(nid)); pushNotice('branch', `Branched → ${nid}`, { kind: 'export', level: 'info', ttlMs: 3000 }) }
+    } catch (e) { setConnError(String((e as Error)?.message ?? e)) }
+  }
+  const rewindSession = async (id: string) => {
+    if (!window.confirm('Rewind this session to before its last turn?')) return
+    try {
+      await gw.rpc('session.mutate', { session_id: id, operation: 'rewind' })
+      if (sidRef.current === id) await openSession(id)
+      await refreshSessions()
+    } catch (e) { setConnError(String((e as Error)?.message ?? e)) }
+  }
   const deleteSession = async (id: string) => {
     if (!window.confirm('Delete this session and its artifacts?')) return
     try { await gw.rpc('session.delete', { session_id: id }); if (sid === id) { setSid(null); setMessages([]); setTrace([]) } await refreshSessions() } catch (e) { setConnError(String((e as Error)?.message ?? e)) }
@@ -1896,7 +2105,11 @@ export default function App() {
     const timer = setTimeout(() => { gw.rpc<{ items?: any[]; denied?: boolean }>('complete.path', { word: query, ...(cwd ? { cwd } : {}) }).then(r => { if (r.denied) { setAtItems([]); setAtErr('Path outside workspace roots'); return } setAtItems((r.items ?? []).slice(0, 20)) }).catch(e => { setAtItems([]); setAtErr(String((e as Error)?.message ?? e)) }) }, 80)
     return () => clearTimeout(timer)
   }, [input, conn, workspaceId, workspaces])
-  const insertAt = (text: string) => { setInput(prev => prev.replace(/@[^@\s]*$/, '@' + text)); setAtOpen(false); requestAnimationFrame(() => { if (composerRef.current) autoGrow(composerRef.current) }) }
+  const insertAt = (text: string) => {
+    // Server-resolvable reference tokens (Hermes @file:/@folder: references): expanded by prompt.submit.
+    const token = text.endsWith('/') ? `@folder:${text}` : `@file:${text}`
+    setInput(prev => prev.replace(/@[^@\s]*$/, token + ' ')); setAtOpen(false); requestAnimationFrame(() => { if (composerRef.current) autoGrow(composerRef.current) })
+  }
   const cycleReasoning = async () => {
     const order: string[] = [...REASONING_LEVELS]
     const next = order[(order.indexOf(reasoning) + 1) % order.length]!
@@ -1935,7 +2148,15 @@ export default function App() {
       const order = slashOrderRef.current.length ? slashOrderRef.current : slashItems
       if (e.key === 'ArrowDown') { e.preventDefault(); setSlashSel(i => order.length ? (i + 1) % order.length : 0); return }
       if (e.key === 'ArrowUp') { e.preventDefault(); setSlashSel(i => order.length ? (i - 1 + order.length) % order.length : 0); return }
-      if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); const it = order[Math.min(slashSel, Math.max(0, order.length - 1))] || order[0]; if (it) { setInput(it.text); setSlashOpen(false); setSlashSel(0); resetComposerHeight() } return }
+      if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
+        e.preventDefault()
+        const it = order[Math.min(slashSel, Math.max(0, order.length - 1))] || order[0]
+        if (it) {
+          if (e.key === 'Enter' && it.kind === 'command') { setSlashOpen(false); setSlashSel(0); setInput(''); resetComposerHeight(); void executeSlashCommand(it.text) }
+          else { setInput(it.text); setSlashOpen(false); setSlashSel(0); resetComposerHeight() }
+        }
+        return
+      }
     }
     if (atOpen && atItems.length) {
       // @ completion keyboard navigation (the popup advertises Enter/Tab insert)
@@ -1996,10 +2217,24 @@ export default function App() {
     gw.rpc<any>('session.info', { session_id: sid }).then(async info => {
       const dir = String(info?.artifact_dir || info?.artifactDir || '')
       if (!dir) { setArtifactItems([]); setArtifactErr('No artifact directory for this session'); return }
-      const r = await gw.rpc<{ entries?: any[] }>('artifact.list', { path: dir })
-      setArtifactItems(Array.isArray(r.entries) ? r.entries : [])
+      setArtifactRoot(dir)
+      const target = artifactDir || dir
+      const r = await gw.rpc<{ entries?: any[] }>('artifact.list', { path: target })
+      const items = Array.isArray(r.entries) ? r.entries : []
+      setArtifactItems(items)
+      // lazy thumbnails for image artifacts (artifact.thumbnail → cached PNG → data URL)
+      const imgs = items.filter((it: any) => !it.is_dir && it.path && /^image\//.test(String(it.mime || ''))).slice(0, 36)
+      for (const it of imgs) {
+        try {
+          const tr = await gw.rpc<{ ok?: boolean; path?: string }>('artifact.thumbnail', { path: it.path, max_dim: 96 })
+          if (tr?.ok && tr.path) {
+            const fr = await window.deapthDesktop?.artifactFetch(tr.path)
+            if (fr?.ok && fr.base64) setArtifactThumbs(prev => ({ ...prev, [String(it.path)]: `data:${fr.mime || 'image/png'};base64,${fr.base64}` }))
+          }
+        } catch { /* thumbnail unavailable */ }
+      }
     }).catch(e => { setArtifactItems([]); setArtifactErr(String((e as Error)?.message ?? e)) })
-  }, [inspTab, sid, conn, artifactRev])
+  }, [inspTab, sid, conn, artifactRev, artifactDir])
   const paletteResults = useMemo(() => {
     const q = paletteQuery.trim().toLowerCase()
     const sess = sessions.filter(s => !q || `${s.title ?? ''} ${s.id}`.toLowerCase().includes(q)).slice(0, 6).map(s => ({ kind: 'session', label: s.title?.trim() || 'New session', sub: s.id.slice(0, 16) + '…', run: () => { setPaletteOpen(false); void openSession(s.id) } }))
@@ -2034,9 +2269,9 @@ export default function App() {
     if (traceFilter === 'agent') return e.kind === 'subagent'
     return true
   }), [traceView, traceFilter])
-  useEffect(() => { localStorage.setItem('deapth.pinned', JSON.stringify([...pinned])) }, [pinned])
+  useEffect(() => { localStorage.setItem(scopeKey('deapth.pinned'), JSON.stringify([...pinned])) }, [pinned])
   const togglePin = (id: string) => setPinned(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
-  const filtered = useMemo(() => sessions.filter(s => (!search.trim() || `${s.title ?? ''} ${s.id}`.toLowerCase().includes(search.toLowerCase())) && (!filterPinned || pinned.has(s.id)) && (!filterWorkspace || (s.workspaceId || 'default') === workspaceId)).sort((a, b) => (Number(pinned.has(b.id)) - Number(pinned.has(a.id))) || (sortMode === 'title' ? String(a.title ?? a.id).localeCompare(String(b.title ?? b.id)) : (b.updated_at ?? b.started_at ?? 0) - (a.updated_at ?? a.started_at ?? 0))), [sessions, search, sortMode, pinned, filterPinned, filterWorkspace, workspaceId])
+  const filtered = useMemo(() => sessions.filter(s => (!s.empty || s.id === sid) && (!search.trim() || `${s.title ?? ''} ${s.id}`.toLowerCase().includes(search.toLowerCase())) && (!filterPinned || pinned.has(s.id)) && (!filterWorkspace || (s.workspaceId || 'default') === workspaceId)).sort((a, b) => (Number(pinned.has(b.id)) - Number(pinned.has(a.id))) || (sortMode === 'title' ? String(a.title ?? a.id).localeCompare(String(b.title ?? b.id)) : (b.updated_at ?? b.started_at ?? 0) - (a.updated_at ?? a.started_at ?? 0))), [sessions, search, sortMode, pinned, filterPinned, filterWorkspace, workspaceId])
   const groupOf = (it: SlashItem) => { const k = it.kind || 'command'; if (it.text.trim() === '/help' || it.text.trim() === '/usage' || k === 'help') return { key: 'help', icon: '[?]', label: 'HELP', rank: 1 }; if (k === 'skill') return { key: 'skill', icon: '[*]', label: 'SKILLS', rank: 2 }; if (k === 'mcp') return { key: 'mcp', icon: '[@]', label: 'MCP', rank: 3 }; if (k === 'tool') return { key: 'tool', icon: '[#]', label: 'TOOLS', rank: 4 }; if (k === 'arg') return { key: 'arg', icon: '[:]', label: 'ARGS', rank: 5 }; if (k === 'command') return { key: 'command', icon: '[>]', label: 'BUILT-IN COMMANDS', rank: 0 }; return { key: 'other', icon: '[~]', label: 'OTHER', rank: 6 } }
   const slashRows = useMemo(() => { const items = slashItems.map(it => ({ it, g: groupOf(it) })).sort((a, b) => a.g.rank - b.g.rank); const rows: Array<{ kind: 'h'; g: ReturnType<typeof groupOf>; key: string } | { kind: 'i'; it: SlashItem; icon: string; key: string; idx: number }> = []; let prev = ''; let idx = 0; for (const { it, g } of items) { if (g.key !== prev) { rows.push({ kind: 'h', g, key: `h-${g.key}` }); prev = g.key } rows.push({ kind: 'i', it, icon: g.icon, key: `i-${it.text}`, idx: idx++ }) } slashOrderRef.current = rows.filter(r => r.kind === 'i').map(r => (r as Extract<typeof r, { kind: 'i' }>).it); return rows }, [slashItems])
 
@@ -2044,7 +2279,7 @@ export default function App() {
   const regularList = filtered.filter(s => !pinned.has(s.id))
   const renderSessionRow = (s: SessionRow) => (
     <div key={s.id} className={`session ${sid === s.id ? 'active' : ''}`} onClick={() => { if (!editingId) void openSession(s.id) }}>
-      <span className="s-dot" />
+      <span className={`s-dot${sessionActivity[s.id] === 'working' ? ' working' : sessionActivity[s.id] === 'unread' ? ' unread' : ''}`} />
       <div className="s-main">
         {editingId === s.id ? <input className="rename-input" value={editTitle} autoFocus onClick={e => e.stopPropagation()} onChange={e => setEditTitle(e.target.value)} onBlur={() => void renameSession(s.id)} onKeyDown={e => { if (e.key === 'Enter') void renameSession(s.id); if (e.key === 'Escape') setEditingId(null) }} /> : <div className="session-title" title={s.title || 'New session'} onDoubleClick={e => { e.stopPropagation(); setEditingId(s.id); setEditTitle(s.title || 'New session') }}>{s.title?.trim() || 'New session'}</div>}
         <div className="session-time" title={`${s.updated_at && s.started_at && s.updated_at !== s.started_at ? `Updated ${fmtSessionTime(s.updated_at)} · Started ${fmtSessionTime(s.started_at)}` : `Started ${fmtSessionTime(s.started_at ?? s.updated_at)}`}`}>{fmtSessionTime(s.updated_at ?? s.started_at)}</div>
@@ -2056,6 +2291,10 @@ export default function App() {
           <button onClick={() => { setSessionMenuId(null); setEditingId(s.id); setEditTitle(s.title || 'New session') }}>Rename</button>
           <button onClick={() => { setSessionMenuId(null); void copyText(s.id, 'Session ID') }}>Copy session ID</button>
           <button onClick={() => { setSessionMenuId(null); void exportSession(s.id) }}>Export session JSONL</button>
+          <button onClick={() => { setSessionMenuId(null); void exportSessionMarkdown(s.id) }}>Export session Markdown</button>
+          <button onClick={() => { setSessionMenuId(null); void branchSession(s.id) }}>Branch session</button>
+          <button onClick={() => { setSessionMenuId(null); void rewindSession(s.id) }}>Rewind last turn</button>
+          <button onClick={() => { setSessionMenuId(null); void archiveSession(s.id) }}>Archive</button>
           <button className="danger" onClick={() => { setSessionMenuId(null); void deleteSession(s.id) }}>Delete</button>
         </div>}
       </div>
@@ -2157,7 +2396,8 @@ export default function App() {
                         <div className="welcome-meta">{modelInfo.provider || modelInfo.model ? `${modelInfo.provider ? modelInfo.provider + ' / ' : ''}${modelInfo.model || ''}` : 'Deapth'} · {workspaces.find(w => w.id === workspaceId)?.title || workspaceId}</div>
                       </div>
                 )}
-                {messages.length > visibleMessages.length && <button className="btn" onClick={() => setShowAllMessages(true)}>Show earlier {messages.length - visibleMessages.length} messages</button>}{visibleMessages.map((m, i) => m.role === 'user' ? (
+                {findOpen && <div className="find-bar" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 8, margin: '0 0 8px' }}><input className="clarify-input" autoFocus placeholder="Find in conversation…" value={findQuery} onChange={e => setFindQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { setFindOpen(false); setFindQuery('') } }} /><span style={{ fontSize: 11, opacity: 0.7 }}>{findQuery.trim() ? `${visibleMessages.length} matches` : ''}</span><button className="btn" onClick={() => { setFindOpen(false); setFindQuery('') }}>Close</button></div>}
+                {messages.length > visibleMessages.length && !findQuery.trim() && <button className="btn" onClick={() => setShowAllMessages(true)}>Show earlier {messages.length - visibleMessages.length} messages</button>}{visibleMessages.map((m, i) => m.role === 'user' ? (
                   <div className="turn user" key={i}><div className="u-row"><div className="u-avatar">YOU</div><div className="u-bubble"><UserBubble msg={m} onOpen={(label, path) => { void openPreview(label, path); setInspectorOpen(true) }} /></div></div></div>
                 ) : (
                   <div className="turn agent" key={i}><div className="a-row"><div className="a-avatar">A</div><div className="a-col"><div className="a-head"><b>DEAPTH</b> <span>·</span> <span>{T('final')}</span></div>{m.summary && <details className="work-summary"><summary><span className="ok">✓ Done</span> · worked {(m.summary.workedMs / 1000).toFixed(1)}s</summary><div className="summary-expand">
@@ -2207,7 +2447,7 @@ export default function App() {
               </div>
             )}
             {notices.length > 0 && <div className="notice-stack">{notices.map(n => <div className={`notice ${n.level || 'info'} kind-${n.kind || 'info'}`} key={n.key}><span className="notice-text">{n.text}</span><button className="icon-btn" title="Dismiss" onClick={() => setNotices(prev => prev.filter(x => x.key !== n.key))}>✕</button></div>)}</div>}
-            <div className={`composer-area ${dragOver ? 'dragging' : ''}`} onDragOver={e => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDropFiles}>
+            <div className={`composer-area ${dragOver ? 'dragging' : ''}`} onDragOver={e => { if (Array.from(e.dataTransfer?.types ?? []).includes('Files')) { e.preventDefault(); setDragOver(true) } }} onDragLeave={e => { if (e.currentTarget === e.target) setDragOver(false) }} onDrop={e => { e.stopPropagation(); onDropFiles(e) }}>
               {dragOver && <div className="drop-overlay">Drop files to attach</div>}
               <div className="status-rail" role="status" aria-live="polite">
                 {busy ? <span className="sr-state busy"><span className="run-spinner purple" aria-label="running" /><span className="wp-phrase">{workingPhrase || T('working')}</span></span> : <span className="sr-state ready"><span className="sr-dot" /><span>{T('ready')}</span></span>}
@@ -2219,7 +2459,7 @@ export default function App() {
                 <span className={`sr-item sr-cache ${usageStat.input > 0 && Math.round(usageStat.cacheRead / usageStat.input * 100) >= 70 ? 'good' : usageStat.input > 0 && Math.round(usageStat.cacheRead / usageStat.input * 100) >= 40 ? 'warn' : ''}`}>◎ {usageStat.input > 0 ? `${Math.round(usageStat.cacheRead / usageStat.input * 100)}%` : '—'}</span>
               </div>
               {atOpen && !slashOpen && <div className="slash-pop open"><div className="pop-head"><span className="q">@</span><span>Workspace paths · {workspaces.find(w => w.id === workspaceId)?.title || workspaceId}</span><kbd>Enter/Tab insert · Esc close</kbd></div><div className="slash-list">{atErr && <div className="browser-error" style={{ margin: 6 }}>{atErr}</div>}{atItems.length === 0 && !atErr ? <div className="placeholder">No matching paths</div> : atItems.map((it, idx) => <div className="slash-item" key={idx} onClick={() => insertAt(it.text)}><span className="ic">{it.meta === 'dir' ? '▸' : '·'}</span><span className="cmd">{it.display || it.text}</span><span className="desc">{it.meta || ''}</span></div>)}</div></div>}
-              {slashOpen && <div className="slash-pop open"><div className="pop-head"><span className="q">/</span><span>Slash commands · grouped</span><kbd>↑↓ select · Tab complete · Enter run · Esc close</kbd></div><div className="slash-list">{slashRows.map(r => r.kind === 'h' ? <div className="slash-group" key={r.key}><span className="ic">{r.g.icon}</span> {r.g.label}</div> : <div className={`slash-item ${slashSel === r.idx ? 'active' : ''}`} key={r.key} onClick={() => { setInput(r.it.text); setSlashOpen(false) }}><span className="ic">{r.icon}</span><span className="cmd">{r.it.display || r.it.text}</span><span className="desc ellipsis" title={r.it.meta || ''}>{r.it.meta || ''}</span></div>)}</div></div>}
+              {slashOpen && <div className="slash-pop open"><div className="pop-head"><span className="q">/</span><span>Slash commands · grouped</span><kbd>↑↓ select · Tab complete · Enter run · Esc close</kbd></div><div className="slash-list">{slashRows.length === 0 && <div className="slash-empty" style={{ padding: '10px 14px', opacity: 0.7 }}>No matching commands</div>}{slashRows.map(r => r.kind === 'h' ? <div className="slash-group" key={r.key}><span className="ic">{r.g.icon}</span> {r.g.label}</div> : <div className={`slash-item ${slashSel === r.idx ? 'active' : ''}`} key={r.key} onClick={() => { setSlashOpen(false); setSlashSel(0); if (r.it.kind === 'command') { setInput(''); resetComposerHeight(); void executeSlashCommand(r.it.text) } else { setInput(r.it.text); resetComposerHeight() } }}><span className="ic">{r.icon}</span><span className="cmd">{r.it.display || r.it.text}</span><span className="desc ellipsis" title={r.it.meta || ''}>{r.it.meta || ''}</span></div>)}</div></div>}
               <div className="composer" ref={composerWrapRef}>
                 <ComposerMenus menu={composerMenu} approvalMode={approvalMode} reasoning={reasoning} modelProvider={modelInfo.provider} modelName={modelInfo.model} modelOptions={modelOptions} onApproval={chooseApproval} onReasoning={chooseReasoning} onModel={chooseModel} />
                 <div className="composer-top">
@@ -2247,7 +2487,7 @@ export default function App() {
                     </>}
                   </div>
                 ) : (<>
-                <textarea ref={composerRef} className="composer-input" rows={1} value={input} onPaste={handlePaste} onCompositionStart={() => { composingRef.current = true }} onCompositionEnd={() => { composingRef.current = false }} style={{ maxHeight: 160, overflowY: 'auto' }} onChange={e => { const t0 = performance.now(); setInput(e.target.value); autoGrow(e.target); requestAnimationFrame(() => { const ms = performance.now() - t0; if (!inputPerfLoggedRef.current || ms > 50) { inputPerfLoggedRef.current = true; console.log(`[deapth-perf] input-latency-ms=${Math.round(ms)}`) } }); if (e.target.value === '/') setSlashOpen(true); if (e.target.value.startsWith('/') && e.target.value.length > 1) setSlashOpen(true) }} onKeyDown={onKeyDown} placeholder={busy ? T('steerPlaceholder') : T('ask')} autoFocus />
+                <textarea ref={composerRef} className="composer-input" rows={1} value={input} onPaste={handlePaste} onCompositionStart={() => { composingRef.current = true }} onCompositionEnd={() => { composingRef.current = false }} style={{ maxHeight: 160, overflowY: 'auto' }} onChange={e => { const t0 = performance.now(); setInput(e.target.value); autoGrow(e.target); requestAnimationFrame(() => { const ms = performance.now() - t0; if (!inputPerfLoggedRef.current || ms > 50) { inputPerfLoggedRef.current = true; console.log(`[deapth-perf] input-latency-ms=${Math.round(ms)}`) } }); if (/^\/[\w-]*$/.test(e.target.value)) { setSlashOpen(true); setSlashSel(0) } else if (slashOpen) setSlashOpen(false) }} onKeyDown={onKeyDown} placeholder={busy ? T('steerPlaceholder') : T('ask')} autoFocus />
                 <div className="composer-bar">
                   <button className="plus-btn" title={T('attach')} onClick={() => void pickAttachments()}>＋</button>
                   <button className="slash-btn" title="/" onClick={() => setSlashOpen(v => !v)}>/</button>
@@ -2295,12 +2535,12 @@ export default function App() {
                 </div>
                 <div className="browser-meta"><span className="ellipsis" title={browserUrl}>{browserTitle || (browserUrl ? 'Loading…' : 'No page loaded')}</span>{browserUrl && <button className="btn" onClick={() => void window.deapthDesktop?.openExternal(browserUrl)}>↗</button>}</div>
                 <div className="browser-vps"><button className={`browser-vp ${browserViewport === 'desktop' ? 'on' : ''}`} onClick={() => setBrowserViewport('desktop')}>desktop</button><button className={`browser-vp ${browserViewport === 'tablet' ? 'on' : ''}`} onClick={() => setBrowserViewport('tablet')}>tablet</button><button className={`browser-vp ${browserViewport === 'mobile' ? 'on' : ''}`} onClick={() => setBrowserViewport('mobile')}>mobile</button></div>
-                {browserError && <div className="browser-error">{browserError}</div>}
+                {browserError && <div className="browser-error">{browserError} <button className="btn" style={{ marginLeft: 8 }} onClick={() => { const u = browserUrl; setBrowserError(''); setBrowserUrl(''); window.setTimeout(() => setBrowserUrl(u), 30) }}>Try again</button> <button className="btn" onClick={() => { if (browserUrl) void window.deapthDesktop?.openExternal?.(browserUrl) }}>Open in browser</button></div>}
                 <div className="browser-host" ref={browserHostRef}>{!browserUrl && <div className="placeholder">Embedded browser preview. Enter a localhost/dev URL above — pages run in an isolated WebContentsView (no Node, no preload, popups blocked) and http/https only.</div>}</div>
               </div>}
               {inspTab === 'files' && <div className="insp-card"><div className="insp-card-head"><span className="path">{T('files')}</span><span className="badge">{workspaces.find(w => w.id === workspaceId)?.projectDir ? 'projectDir' : 'workspace'}</span></div><div className="insp-list">{fileErr ? <div className="browser-error" style={{ margin: 8 }}>{fileErr}</div> : fileItems.length === 0 ? <div className="placeholder">No files visible (or no workspace root bound).</div> : fileItems.map(f => <div className="insp-row" key={f.name} title={f.name} onClick={() => { if (f.dir) return; const proj = workspaces.find(w => w.id === workspaceId)?.projectDir || workspaces.find(w => w.id === workspaceId)?.workspaceDir || ''; if (proj) void openPreview(f.name, `${proj.replace(/\/$/, '')}/${f.name}`) }}><span className="insp-ic">{f.dir ? '▸' : '·'}</span><span className="ellipsis">{f.name}</span></div>)}</div></div>}
-{preview && <div className="insp-card"><div className="insp-card-head"><span className="path ellipsis" title={preview.path}>{preview.name}</span><div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}><button className="btn" title="Reveal in Finder" onClick={() => void window.deapthDesktop?.showInFolder(preview.path)}>Finder</button><button className="btn" title="Copy full path" onClick={() => void copyText(preview.path)}>Copy path</button><button className="btn" onClick={() => setPreview(null)}>×</button></div></div>{preview.error ? <div className="browser-error" style={{ margin: 8 }}>{preview.error} <button className="btn" style={{ marginLeft: 8 }} onClick={() => void openPreview(preview.name, preview.path)}>Retry</button></div> : preview.kind === 'image' ? <img className="insp-img" src={preview.content} alt={preview.name} /> : (/markdown/i.test(preview.mime || '') || /\.(md|markdown)$/i.test(preview.name)) ? <div className="insp-preview md-preview"><MdText text={preview.content} /></div> : <pre className="insp-preview">{preview.content}</pre>}</div>}
-              {inspTab === 'artifacts' && <div className="insp-card"><div className="insp-card-head"><span className="path">Artifacts</span><span className="badge">{artifactItems.length}</span><button className="btn" style={{ marginLeft: 'auto' }} title="Refresh" onClick={() => setArtifactRev(v => v + 1)}>↻</button></div><div className="insp-list">{artifactErr ? <div className="browser-error" style={{ margin: 8 }}>{artifactErr}</div> : artifactItems.length === 0 ? <div className="placeholder">No artifacts for this session yet.</div> : artifactItems.map(a => <div className="insp-row" key={a.path || a.name} title={a.path || a.name} onClick={() => { if (!a.is_dir && a.path) void openPreview(a.name, a.path, a.mime) }}><span className="insp-ic">{a.is_dir ? '▸' : '◇'}</span><span className="ellipsis" style={{ flex: 1 }}>{a.name}</span><span className="insp-meta">{a.mime ? a.mime.split(';')[0] : a.is_dir ? 'dir' : a.size != null ? fmtSize(a.size) : ''}</span>{a.path && <button className="mini-btn" title="Copy full path" onClick={e => { e.stopPropagation(); void copyText(a.path!) }}>⧉</button>}{a.path && !a.is_dir && <button className="mini-btn danger" title="Delete artifact" onClick={async e => { e.stopPropagation(); if (!window.confirm(`Delete artifact ${a.name}?`)) return; try { await gw.rpc('artifact.delete', { path: a.path }); setArtifactItems(prev => prev.filter(x => x.path !== a.path)) } catch (err) { setArtifactErr(String((err as Error)?.message ?? err)) } }}>×</button>}</div>)}</div></div>}
+{preview && <div className="insp-card"><div className="insp-card-head"><span className="path ellipsis" title={preview.path}>{preview.name}</span><div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}><button className="btn" title="Reveal in Finder" onClick={() => void window.deapthDesktop?.showInFolder(preview.path)}>Finder</button><button className="btn" title="Copy full path" onClick={() => void copyText(preview.path)}>Copy path</button><button className="btn" onClick={() => setPreview(null)}>×</button></div></div>{preview.error ? <div className="browser-error" style={{ margin: 8 }}>{preview.error} <button className="btn" style={{ marginLeft: 8 }} onClick={() => void openPreview(preview.name, preview.path, preview.mime)}>Retry</button> <button className="btn" onClick={() => void window.deapthDesktop?.openPath(preview.path)}>Open externally</button></div> : preview.kind === 'image' || preview.kind === 'svg' ? <img className="insp-img" src={preview.content} alt={preview.name} /> : preview.kind === 'pdf' ? <iframe className="insp-preview" style={{ width: '100%', height: 480, border: 0 }} src={preview.content} title={preview.name} /> : preview.kind === 'html' ? <iframe className="insp-preview" style={{ width: '100%', height: 420, border: 0, background: '#fff' }} sandbox="" srcDoc={preview.content} title={preview.name} /> : (/markdown/i.test(preview.mime || '') || /\.(md|markdown)$/i.test(preview.name)) ? <div className="insp-preview md-preview"><MdText text={preview.content} /></div> : codeFence(preview.name, preview.content) ? <div className="insp-preview md-preview"><MdText text={codeFence(preview.name, preview.content)} /></div> : <pre className="insp-preview">{preview.content}</pre>}</div>}
+              {inspTab === 'artifacts' && <div className="insp-card"><div className="insp-card-head"><span className="path" title={artifactDir || artifactRoot}>{artifactDir ? `Artifacts / ${artifactDir.split('/').slice(-1)[0]}` : 'Workspace artifacts'}</span><span className="badge">{artifactItems.length}</span>{artifactDir && <button className="btn" title="Up one level" onClick={() => { const parent = artifactDir.split('/').slice(0, -1).join('/'); setArtifactDir(parent && artifactRoot && parent.length >= artifactRoot.length ? parent : '') }}>↑ Up</button>}<button className="btn" style={{ marginLeft: 'auto' }} title="Refresh" onClick={() => setArtifactRev(v => v + 1)}>↻</button></div><div className="insp-list">{artifactErr ? <div className="browser-error" style={{ margin: 8 }}>{artifactErr}</div> : artifactItems.length === 0 ? <div className="placeholder">No artifacts in this workspace yet.</div> : artifactItems.map(a => <div className="insp-row" key={a.path || a.name} title={a.path || a.name} onClick={() => { if (a.is_dir) { if (a.path) { setArtifactDir(a.path); setArtifactThumbs({}) } } else if (a.path) void openPreview(a.name, a.path, a.mime) }}><span className="insp-ic">{a.is_dir ? '▸' : '◇'}</span>{!a.is_dir && a.path && artifactThumbs[a.path] ? <img src={artifactThumbs[a.path]} style={{ width: 22, height: 22, objectFit: 'cover', borderRadius: 4 }} alt="" /> : null}<span className="ellipsis" style={{ flex: 1 }}>{a.name}</span><span className="insp-meta">{a.mime ? a.mime.split(';')[0] : a.is_dir ? 'dir' : a.size != null ? fmtSize(a.size) : ''}</span>{a.path && <button className="mini-btn" title="Copy full path" onClick={e => { e.stopPropagation(); void copyText(a.path!) }}>⧉</button>}{a.path && !a.is_dir && <button className="mini-btn danger" title="Delete artifact" onClick={async e => { e.stopPropagation(); if (!window.confirm(`Delete artifact ${a.name}?`)) return; try { await gw.rpc('artifact.delete', { path: a.path }); setArtifactItems(prev => prev.filter(x => x.path !== a.path)) } catch (err) { setArtifactErr(String((err as Error)?.message ?? err)) } }}>×</button>}</div>)}</div></div>}
             </div>
           </aside>}
         </div>

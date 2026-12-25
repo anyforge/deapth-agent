@@ -104,9 +104,12 @@ export class CompactionService extends Service {
     this.tailMode = config.tailMode === 'legacy' ? 'legacy' : 'lean'
     this.maxAttempts = clamp(Math.trunc(config.maxAttempts ?? 3), 1, 10)
     this.checkpointRequired = config.checkpointRequired ?? false
-    const contextLength = Math.max(1, Math.trunc(config.contextLength ?? 200_000))
+    const contextLength = Math.max(1, Math.trunc(config.contextLength ?? 128_000))
     this.contextLength = contextLength
-    this.thresholdTokens = Math.floor(this.threshold * contextLength)
+    // Reserve output + system/tool-schema tokens (Hermes reserves the output budget): the provider carves max_tokens
+    // out of the window, and the system prompt + tool schemas are not part of state.messages.
+    const reserve = Math.max(0, Math.trunc((config as { reserveTokens?: number }).reserveTokens ?? Math.min(16_384, Math.floor(contextLength * 0.12))))
+    this.thresholdTokens = Math.floor(this.threshold * Math.max(1, contextLength - reserve))
     this.provider = config.provider ?? 'default'
     this.model = config.model ?? 'gpt-4o-mini'
     this.charsPerToken = Math.max(1, Math.trunc(config.charsPerToken ?? 4))
@@ -118,7 +121,8 @@ export class CompactionService extends Service {
   updateContextLength(contextLength: number): void {
     const n = Math.max(1, Math.trunc(contextLength))
     this.contextLength = n
-    this.thresholdTokens = Math.floor(this.threshold * n)
+    const reserve = Math.min(16_384, Math.floor(n * 0.12))
+    this.thresholdTokens = Math.floor(this.threshold * Math.max(1, n - reserve))
   }
 
   /** Estimate the message token count. */

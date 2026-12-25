@@ -1062,6 +1062,22 @@ export async function handleExtraRpc(b: ExtraRpcBridge, method: string, params: 
       let locale = ctx.i18n?.locale ?? 'en'
       if (str(params, 'locale') && ctx.i18n?.setLocale) ctx.i18n.setLocale(str(params, 'locale'))
       locale = ctx.i18n?.locale ?? locale
+      const surface = (str(params, 'surface') ?? 'core').toLowerCase()
+      const rawLang = str(params, 'lang') ?? str(params, 'locale') ?? locale
+      if (surface === 'tui') {
+        // TUI packs are flat dotted maps merged over the bundled English tree by the TUI runtime.
+        const l = rawLang.toLowerCase().replace(/_/g, '-')
+        const id = l.startsWith('zh-hant') || l.startsWith('zh-tw') || l.startsWith('zh-hk') ? 'zh-hant' : l.startsWith('zh') ? 'zh' : ''
+        if (!id) return ok({ lang: rawLang, surface: 'tui', messages: {} })
+        let pack = tuiPackCache.get(id)
+        if (!pack) {
+          try {
+            pack = JSON.parse(readFileSync(new URL(`../locales/${id}.tui.json`, import.meta.url), 'utf8')) as Record<string, string>
+          } catch { pack = {} }
+          tuiPackCache.set(id, pack)
+        }
+        return ok({ lang: id, surface: 'tui', messages: pack })
+      }
       return ok({ lang: locale, locale, messages: ctx.i18n?.catalog?.() ?? {} })
     }
     case 'tools.list': {
@@ -1347,6 +1363,9 @@ export async function handleExtraRpc(b: ExtraRpcBridge, method: string, params: 
           const dims = mime === 'image/png' ? pngDimensions(local) : null
           const name = str(params, 'name') ?? local.split(/[\\/]/).filter(Boolean).pop() ?? 'attachment'
           const size = statSync(local).size
+          if (size > 20 * 1024 * 1024) {
+            return ok({ ok: false, attached: false, error: `file too large: ${(size / 1048576).toFixed(1)} MB (max 20 MB)` })
+          }
           // stage: true copies the file into the session workspace artifacts (uploads/) so the attachment gets a
           // persistent, previewable reference (Hermes file.attach staging). Without it the path is only registered.
           let storedPath = local
@@ -2263,3 +2282,5 @@ export function mtimeOf(path: string): number {
     return 0
   }
 }
+
+const tuiPackCache = new Map<string, Record<string, string>>()

@@ -37,7 +37,7 @@ import { captureDestination } from './submissionDestination.js'
 import { turnController } from './turnController.js'
 import { patchTurnState } from './turnStore.js'
 import { getUiState, patchUiState } from './uiStore.js'
-import { describeCredentialWarning } from './userMessages.js'
+import { describeCredentialWarning, describeRpcError } from './userMessages.js'
 
 export { refreshSessionView, scheduleResumeScrollToBottom } from './sessionResumeView.js'
 
@@ -529,7 +529,7 @@ export function useSessionLifecycle(opts: UseSessionLifecycleOptions) {
                 return
               }
 
-              const message = err instanceof Error ? err.message : String(err)
+              const message = describeRpcError(err)
               sys(`warning: ${t('session.lifecycle.failedToSetTitle', message)}`)
             })
         }
@@ -652,7 +652,7 @@ export function useSessionLifecycle(opts: UseSessionLifecycleOptions) {
             return
           }
 
-          sys(`error: ${e.message}`)
+          sys(`error: ${describeRpcError(e)}`)
           patchUiState({ status: 'ready' })
         })
         .finally(() => {
@@ -783,7 +783,7 @@ export function useSessionLifecycle(opts: UseSessionLifecycleOptions) {
                 return
               }
 
-              sys(`error: ${e.message}`)
+              sys(`error: ${describeRpcError(e)}`)
 
               const setup = gw.isCanonical ? await rpc<SetupStatusResponse>('setup.status', {}) : null
 

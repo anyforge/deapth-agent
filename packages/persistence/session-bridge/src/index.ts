@@ -54,6 +54,23 @@ export class SessionBridge extends Service {
       return run
     })
 
+    // Incremental durability: persist shortly after each committed event (debounced) instead of waiting for the
+    // turn-end flush, so a crash mid-turn loses at most the debounce window instead of the whole turn.
+    const pendingPerEvent = new Map<string, ReturnType<typeof setTimeout>>()
+    ctx.on('session/event', (session: Session) => {
+      const key = String(session.id)
+      if (pendingPerEvent.has(key)) return
+      const timer = setTimeout(() => {
+        pendingPerEvent.delete(key)
+        const prev = this.flushChains.get(key) ?? Promise.resolve()
+        const run = prev.then(() => this.flushOnce(session))
+        this.flushChains.set(key, run.then(() => undefined, () => undefined))
+        run.catch(() => { /* best-effort; the turn-end flush reports errors */ })
+      }, 500)
+      ;(timer as unknown as { unref?: () => void }).unref?.()
+      pendingPerEvent.set(key, timer)
+    })
+
     ctx.on('session/disposed', (session: Session) => {
       const key = String(session.id)
       const handle = this.handles.get(key)

@@ -35,6 +35,19 @@ node apps/deapth-tui/bin/deapth-tui.mjs
 
 Includes `/learn`, `/skills`, `/compress`, `/approve`, `/deny`, `/cron`, `/model`, `/config` and skill-provided slash commands. See [Slash Commands Reference](/reference/slash) and runtime `/help` for the exact list.
 
+
+## Paste & attachments
+
+- **Long paste → paste chip**: pasting more than the configured threshold (lines / characters) collapses the text into a `[Pasted #N]` chip instead of flooding the composer; the full body is kept and sent to the model;
+- **`Ctrl+P`**: expand/collapse paste sections under the message to read the pasted text;
+- **Images**: paste a screenshot or drag-drop image files into the composer — they are attached as `[[ Image N ]]` tokens and staged into the session uploads;
+- **Files**: drag-drop or `@` path completion attaches project files (paths are resolved to workspace roots).
+
+## Commands (TUI + gateway)
+
+TUI-only commands: `/save`, `/status`, `/branch`, `/undo`, `/rewind`, `/retry`, `/reasoning`, `/steer`, `/queue`, `/title`, `/image`, `/new`, `/help`.
+Gateway commands: see [Slash Commands Reference](/reference/slash); run `/help` in the TUI for the exact list available in your profile.
+
 ## Session persistence
 
 Sessions, message metadata (sources, file changes), Done summaries and display snapshots are persisted so restored sessions render consistently. Use `--resume <id>` or `--continue`.

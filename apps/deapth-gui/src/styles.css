@@ -770,3 +770,6 @@ button.profile:hover,button.profile.active{border-color:rgba(255,184,107,.35);ba
 
 .att-chip.clickable{cursor:pointer}
 .insp-preview.md-preview{white-space:normal;overflow:auto;padding:10px 12px}
+
+.s-dot.working{background:#3b82f6!important;box-shadow:0 0 6px rgba(59,130,246,.8)}
+.s-dot.unread{background:#f59e0b!important;box-shadow:0 0 6px rgba(245,158,11,.8)}

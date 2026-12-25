@@ -173,6 +173,8 @@ export class CredentialPoolAdapter extends LlmAdapter {
     return this.entries.length
   }
 
+  private lastFailureStatus: number | undefined
+  private lastFailureMessage: string | undefined
   async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
     for (let attempt = 0; attempt < this.entries.length; attempt++) {
       if (options.signal?.aborted) {
@@ -181,7 +183,8 @@ export class CredentialPoolAdapter extends LlmAdapter {
       }
       const entry = this.pick()
       if (!entry) {
-        yield { type: 'error', message: `credential pool exhausted (all ${this.entries.length} credentials in cooldown)` }
+        const detail = this.lastFailureMessage ? `: last error${this.lastFailureStatus ? ` ${this.lastFailureStatus}` : ''} — ${this.lastFailureMessage}` : ''
+        yield { type: 'error', message: `credential pool exhausted (all ${this.entries.length} credentials in cooldown)${detail}`, ...(this.lastFailureStatus ? { status: this.lastFailureStatus } : {}) }
         return
       }
       const chunks: StreamChunk[] = []
@@ -221,9 +224,11 @@ export class CredentialPoolAdapter extends LlmAdapter {
         return
       }
       // failed before producing content → cooldown that credential, switch to the next and retry.
+      this.lastFailureStatus = status
+      this.lastFailureMessage = message
       entry.cooldownUntil = Date.now() + cooldownMs(status, this.entries.length === 1, this.cooldowns)
     }
-    yield { type: 'error', message: `credential pool exhausted after ${this.entries.length} attempts` }
+    yield { type: 'error', message: `credential pool exhausted after ${this.entries.length} attempts${this.lastFailureMessage ? `: last error${this.lastFailureStatus ? ` ${this.lastFailureStatus}` : ''} — ${this.lastFailureMessage}` : ''}`, ...(this.lastFailureStatus ? { status: this.lastFailureStatus } : {}) }
   }
 
   private pick(): CredentialPoolEntry | undefined {
@@ -289,9 +294,22 @@ export class LlmRuntime extends Service {
   private readonly adapters = new Map<string, LlmAdapter>()
   private readonly providerMeta = new Map<string, LlmProviderMeta>()
   private readonly fallbackChains = new Map<string, readonly FallbackProvider[]>()
+  private readonly providerCooldownUntil = new Map<string, number>()
+  private readonly fallbackListeners: Array<(info: { from: string; to: string; reason?: string }) => void> = []
 
   constructor(ctx: Context) {
     super(ctx, 'llm')
+  }
+
+  /** Subscribe to provider-fallback switches (the gateway turns these into user-visible notices). */
+  onFallback(fn: (info: { from: string; to: string; reason?: string }) => void): () => void {
+    this.fallbackListeners.push(fn)
+    return () => { const i = this.fallbackListeners.indexOf(fn); if (i >= 0) this.fallbackListeners.splice(i, 1) }
+  }
+
+  /** Mark a provider unavailable for a cooldown after a fatal failure (Hermes fallback_providers cooldown). */
+  private markProviderCooldown(provider: string): void {
+    this.providerCooldownUntil.set(provider, Date.now() + 60_000)
   }
 
   /** Register an adapter for one or more providers; returns a disposer. */
@@ -377,8 +395,19 @@ export class LlmRuntime extends Service {
       { provider: primary, model: options.model },
       ...(options.fallback ?? this.fallbackChains.get(primary) ?? []),
     ]
+    // Skip providers in cooldown so a dead primary is not re-paid on every round/retry (keep the chain if all are cooling).
+    const nowTs = Date.now()
+    const notCooling = chain.filter((st) => (this.providerCooldownUntil.get(st.provider) ?? 0) <= nowTs)
+    const ordered = notCooling.length ? notCooling : chain
+    if (ordered[0] && ordered[0].provider !== primary) {
+      for (const fn of this.fallbackListeners) { try { fn({ from: primary, to: ordered[0].provider, reason: 'provider in cooldown' }) } catch { /* ignore */ } }
+    }
     let lastError: string | undefined
-    for (const step of chain) {
+    for (let ci = 0; ci < ordered.length; ci++) {
+      const step = ordered[ci]!
+      if (ci > 0) {
+        for (const fn of this.fallbackListeners) { try { fn({ from: primary, to: step.provider, reason: lastError }) } catch { /* ignore */ } }
+      }
       if (options.signal?.aborted) {
         yield { type: 'error', message: 'aborted' }
         return
@@ -435,6 +464,7 @@ export class LlmRuntime extends Service {
         }
         fatal = true
         lastError = message
+        this.markProviderCooldown(step.provider)
         break
       }
       if (fatal) continue

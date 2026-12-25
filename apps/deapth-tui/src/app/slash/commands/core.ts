@@ -763,10 +763,12 @@ export const coreCommands: SlashCommand[] = [
         return canonicalRewind('undo', ctx)
       }
 
+      // Capture the exchange target BEFORE the RPC: a prompt arriving mid-flight must not be trimmed after undo resolves.
+      const removeTarget = ctx.transcript.trimLastExchange(ctx.local.getHistoryItems())
       ctx.gateway.rpc<SessionUndoResponse>('session.undo', { session_id: ctx.sid }).then(
         ctx.guarded<SessionUndoResponse>(r => {
           if ((r.removed ?? 0) > 0) {
-            ctx.transcript.setHistoryItems((prev: Msg[]) => ctx.transcript.trimLastExchange(prev))
+            ctx.transcript.setHistoryItems(removeTarget)
             ctx.transcript.sys(
               t(r.removed === 1 ? 'slashCmd.core.undo.undidOne' : 'slashCmd.core.undo.undidOther', String(r.removed))
             )
@@ -807,13 +809,14 @@ export const coreCommands: SlashCommand[] = [
         return ctx.transcript.send(last)
       }
 
+      const removeTarget = ctx.transcript.trimLastExchange(ctx.local.getHistoryItems())
       ctx.gateway.rpc<SessionUndoResponse>('session.undo', { intent: 'retry', session_id: ctx.sid }).then(
         ctx.guarded<SessionUndoResponse>(r => {
           if ((r.removed ?? 0) <= 0) {
             return ctx.transcript.sys(t('slashCmd.core.retry.nothing'))
           }
 
-          ctx.transcript.setHistoryItems((prev: Msg[]) => ctx.transcript.trimLastExchange(prev))
+          ctx.transcript.setHistoryItems(removeTarget)
           ctx.transcript.send(last)
         })
       )

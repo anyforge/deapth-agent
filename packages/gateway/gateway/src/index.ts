@@ -614,6 +614,10 @@ export class GatewayService extends Service {
       }
     } catch { /* best effort */ }
     super(ctx, 'gateway')
+    try {
+      const llmSvc = (ctx as unknown as { llm?: { onFallback?: (fn: (i: { from: string; to: string; reason?: string }) => void) => unknown } }).llm
+      llmSvc?.onFallback?.((info) => { try { this.emitEvent('notification.show', { key: 'model-fallback', text: `LLM provider fallback: ${info.from} → ${info.to}${info.reason ? ` (${String(info.reason).slice(0, 140)})` : ''}`, kind: 'warn', level: 'warn' }) } catch { /* ignore */ } })
+    } catch { /* ignore */ }
     try { this.restartBaseline = this.restartRelevantConfig() } catch { /* config not readable yet */ }
     this.loadSideTasks()
     this.loadPromptQueues()
@@ -1002,6 +1006,46 @@ export class GatewayService extends Service {
   }
   /** Read-only preview roots: artifacts (workspace / states cache), pastes, and bound workspace project dirs
    *  (Hermes preview-file-scope allows a project's own files). Writes/deletes stay on artifactAllowedRoots. */
+  /** Expand `@file:<path>` / `@folder:<path>` tokens (inserted by the composer's @ completion) into
+   *  prompt context blocks (Hermes-style @file:/@folder: reference resolution). Tokens that are
+   *  missing or outside the workspace roots are left verbatim. */
+  private expandAtRefs(text: string, session: { header?: Record<string, unknown> } | undefined): string {
+    if (!/@(?:file|folder):/.test(text)) return text
+    const hdr = (session?.header ?? {}) as Record<string, unknown>
+    const roots: string[] = []
+    for (const k of ['projectDir', 'cwd', 'workspaceDir']) { const v = hdr[k]; if (typeof v === 'string' && v) roots.push(v) }
+    try {
+      const wr = this.workspaceRegistry() as { list?: () => Array<Record<string, unknown>> } | undefined
+      for (const w of wr?.list?.() ?? []) {
+        if (typeof w?.projectDir === 'string' && w.projectDir) roots.push(w.projectDir)
+        if (typeof w?.workspaceDir === 'string' && w.workspaceDir) roots.push(w.workspaceDir)
+      }
+    } catch { /* registry unavailable */ }
+    const allowed = roots.map((r) => { try { return realpathSync(r) } catch { return resolve(r) } })
+    const inside = (p: string) => allowed.some((r) => p === r || p.startsWith(r + '/'))
+    const baseDir = typeof hdr.cwd === 'string' && hdr.cwd ? hdr.cwd : (typeof hdr.projectDir === 'string' && hdr.projectDir ? hdr.projectDir : (allowed[0] ?? process.cwd()))
+    const blocks: string[] = []
+    const cleaned = text.replace(/@(file|folder):([^\s`]+)/g, (match, kind: string, rel: string) => {
+      try {
+        const real = realpathSync(resolve(baseDir, rel))
+        if (!inside(real)) return match
+        const st = statSync(real)
+        if (kind === 'file' && st.isFile()) {
+          if (st.size > 262_144) { blocks.push(`<file path="${real}">\n[file too large to inline: ${st.size} bytes — read it with your file tools]\n</file>`); return '' }
+          const buf = readFileSync(real)
+          if (buf.subarray(0, 8192).includes(0)) { blocks.push(`<file path="${real}">\n[binary file — ${st.size} bytes]\n</file>`); return '' }
+          blocks.push(`<file path="${real}">\n${buf.toString('utf8')}\n</file>`); return ''
+        }
+        if (kind === 'folder' && st.isDirectory()) {
+          const ents = readdirSync(real, { withFileTypes: true }).slice(0, 200).map((e) => `${e.name}${e.isDirectory() ? '/' : ''}`)
+          blocks.push(`<folder path="${real}">\n${ents.join('\n')}\n</folder>`); return ''
+        }
+      } catch { /* not found */ }
+      return match
+    })
+    return blocks.length ? `${cleaned.trimEnd()}\n\n${blocks.join('\n\n')}` : cleaned
+  }
+
   private previewAllowedRoots(includeCache: boolean): string[] {
     const home = this.deapthHome()
     const raw = [...this.artifactAllowedRoots(includeCache), join(home, 'pastes')]
@@ -1472,15 +1516,22 @@ export class GatewayService extends Service {
   }
 
   /** Try to claim the session turn lock; returns the token or null (a turn is already running). */
+  private activeTurnStartedAt = new Map<string, number>()
+  private activeTurnUser = new Map<string, string>()
   private claimSessionTurn(sessionId: string): symbol | null {
     if (this.activeTurnSessions.has(sessionId)) return null
     const token = Symbol(sessionId)
     this.activeTurnSessions.set(sessionId, token)
+    this.activeTurnStartedAt.set(sessionId, Date.now())
     return token
   }
 
   private releaseSessionTurn(sessionId: string, token: symbol): void {
-    if (this.activeTurnSessions.get(sessionId) === token) this.activeTurnSessions.delete(sessionId)
+    if (this.activeTurnSessions.get(sessionId) === token) {
+      this.activeTurnSessions.delete(sessionId)
+      this.activeTurnStartedAt.delete(sessionId)
+      this.activeTurnUser.delete(sessionId)
+    }
   }
 
   /** Record events used only for session-trail replay (not broadcast to connected clients; avoids duplicate TUI bubbles). */
@@ -2383,6 +2434,7 @@ export class GatewayService extends Service {
       ...(h.delegationDepth !== undefined ? { delegationDepth: h.delegationDepth } : {}),
       ...(s.sizeBytes !== undefined ? { sizeBytes: s.sizeBytes } : {}),
       ...(s.eventCount !== undefined ? { message_count: s.eventCount, eventCount: s.eventCount } : {}),
+      ...(s.eventCount !== undefined && s.eventCount === 0 ? { empty: true } : {}),
     }
   }
 
@@ -2844,10 +2896,19 @@ export class GatewayService extends Service {
       // ── Sessions ──
       case 'session.list': {
         const includeChildren = params.include_children === true
+        const includeHidden = params.include_hidden === true
         const snaps = await this.ctx.sessionPersistence.list()
         // Subagent sessions don't appear separately in the session list by default (hidden/child markers), but remain queryable in logs (visible with include_children=true)
-        const rows = snaps.filter((s) => includeChildren || (s.header as { origin?: string }).origin !== 'subagent')
-        this.respond(req, { sessions: rows.map((s) => this.toSessionRow(s)) })
+        const rows0 = snaps.filter((s) => includeChildren || (s.header as { origin?: string }).origin !== 'subagent')
+        // Hidden / archived sessions set via session.set_hidden / session.archive live in sessions/meta.json.
+        let hiddenMeta: Record<string, { hidden?: boolean; archived?: boolean }> = {}
+        if (!includeHidden) { try { hiddenMeta = JSON.parse(readFileSync(join(this.deapthHome(), 'sessions', 'meta.json'), 'utf8')) as typeof hiddenMeta } catch { hiddenMeta = {} } }
+        const rows = includeHidden ? rows0 : rows0.filter((s) => { const m = hiddenMeta[String(s.header.id)]; return !(m && (m.hidden || m.archived)) })
+        const mapped = rows.map((s) => this.toSessionRow(s))
+        mapped.sort((a, b) => Number(b.updated_at ?? 0) - Number(a.updated_at ?? 0))
+        const lim = Number(params.limit ?? 0)
+        const out = Number.isFinite(lim) && lim > 0 ? mapped.slice(0, Math.min(2000, Math.floor(lim))) : mapped
+        this.respond(req, { sessions: out })
         return
       }
 
@@ -2939,7 +3000,23 @@ export class GatewayService extends Service {
         }
         const session = await this.ensureSession(id)
         if (!this.activeTurnSessions.has(String(session.id)) && (this.promptQueues.get(String(session.id))?.length ?? 0) > 0) this.drainPromptQueue(String(session.id))
-        const messages = transcriptFromEvents(session.events())
+        const messages: Array<Record<string, unknown>> = transcriptFromEvents(session.events()).map((m) => ({ ...(m as unknown as Record<string, unknown>) }))
+        const messageMeta = this.readMessageMeta(String(session.id))
+        if (messageMeta.length) {
+          // Merge the message-meta sidecar (sources / file_changes / review) into the transcript so every client
+          // (TUI and GUI) restores them, not only the GUI.
+          const aiIdxs = messages.map((m, i) => (m as { role?: string }).role === 'assistant' ? i : -1).filter((i) => i >= 0)
+          for (let ci = messageMeta.length - 1, mi = aiIdxs.length - 1; ci >= 0 && mi >= 0; ci -= 1, mi -= 1) {
+            const cp = messageMeta[ci] ?? {}
+            const idx = aiIdxs[mi]!
+            const srcs = Array.isArray(cp.sources) ? cp.sources.map(String).filter(Boolean) : []
+            const fcs = Array.isArray(cp.file_changes) ? cp.file_changes.filter((c) => c && typeof c === 'object') : []
+            if (srcs.length || fcs.length) messages[idx] = { ...messages[idx]!, ...(srcs.length ? { sources: srcs } : {}), ...(fcs.length ? { file_changes: fcs } : {}) }
+          }
+        }
+        const running = this.activeTurnSessions.has(String(session.id))
+        const startedAt = this.activeTurnStartedAt.get(String(session.id)) ?? null
+        const queuedCount = this.promptQueues.get(String(session.id))?.length ?? 0
         this.respond(req, {
           session_id: String(session.id),
           resumed: String(session.id),
@@ -2947,13 +3024,15 @@ export class GatewayService extends Service {
           stored_session_id: String(session.id),
           message_count: messages.length,
           messages,
-          message_meta: this.readMessageMeta(String(session.id)),
+          message_meta: messageMeta,
           info: await this.sessionInfo(session),
           revision: session.seq + 2,
           execution_generation: this.execGen.get(String(session.id)) ?? 0,
-          running: this.activeTurnSessions.has(String(session.id)),
-          inflight: this.activeTurnSessions.has(String(session.id)),
-          queued: 0,
+          running,
+          status: running ? 'streaming' : 'idle',
+          started_at: startedAt,
+          inflight: running ? { user: this.activeTurnUser.get(String(session.id)) ?? '', streaming: true, started_at: startedAt, tools: [] } : null,
+          queued: queuedCount,
           pending_approval: this.ctx.approval.pendingApprovals(String(session.id)).length > 0,
           replay_epoch: this.replayEpoch,
           last_seq: this.sessionSeq.get(String(session.id)) ?? session.seq,
@@ -3664,7 +3743,7 @@ export class GatewayService extends Service {
           const hdr = session.header as unknown as { id: string; title?: string | null }
           if (!hdr.title || !String(hdr.title).trim()) {
             const attTitle = Array.isArray(params.attachments) ? params.attachments.map((p) => String(p).split(/[\\/]/).pop() || '').filter(Boolean).join(', ').slice(0, 60) : ''
-            const firstLine = rawText.replace(/\[Pasted text #\d+: \d+ lines → [^\]]+\]/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || attTitle
+            const firstLine = rawText.replace(/\[Pasted text #\d+: \d+ lines → [^\]]+\]/g, ' ').replace(/\[Pasted #\d+\]/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || attTitle
             if (firstLine) {
               hdr.title = firstLine
               ;(session.header as unknown as Record<string, unknown>).updatedAt = Date.now()
@@ -3796,6 +3875,7 @@ export class GatewayService extends Service {
           }
           initialText = `${initialText}\n${refs.join('\n')}`
         }
+        initialText = this.expandAtRefs(initialText, session as unknown as { header?: Record<string, unknown> })
         if (params.yolo === true || launch.yolo === true) { try { this.ctx.approval.enableSessionYolo(String(session.id)) } catch { /* ignore */ } }
         const sessionReasoning = (session.header as unknown as { reasoningEffort?: unknown }).reasoningEffort
         const effectiveReasoning = runReasoning ?? (typeof sessionReasoning === 'string' && sessionReasoning.trim() ? sessionReasoning.trim() : undefined)
@@ -3825,6 +3905,7 @@ export class GatewayService extends Service {
         } else {
           turnToken = this.claimSessionTurn(sessionId)
         }
+        if (turnToken) this.activeTurnUser.set(sessionId, rawText.slice(0, 400))
         if (!turnToken) {
           const explicitQueue = params.queued === true || params.queue === true
           const configured = String((this.readDisplayConfig().display as Record<string, unknown> | undefined)?.busy_input_mode ?? 'steer').toLowerCase()
@@ -4160,6 +4241,11 @@ export class GatewayService extends Service {
             this.respondError(req, -32603, message)
           }
         } finally {
+          // Persistence failures must not be silent: surface a warning (Hermes unsaved-cause warning on message.complete).
+          try { await this.ctx.sessions.flush(session) } catch (e) {
+            const msg = `Reply was not persisted: ${String((e as Error)?.message ?? e)}`
+            try { this.emitEvent('notification.show', { key: 'persist-warn', text: msg, kind: 'warn', level: 'warn' }) } catch { /* ignore */ }
+          }
           // Activity advances updated_at so "Most recent" sorting reflects running sessions.
           try {
             const hdr = session.header as unknown as { updatedAt?: number }

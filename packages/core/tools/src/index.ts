@@ -216,6 +216,7 @@ export class ToolsService extends Service {
   private readonly disabledTools = new Set<string>()
   /** Per-turn counters (loop_caps: web_search/subagent etc.). */
   private readonly turnCounters = new Map<string, number>()
+  private readonly turnCallHashes = new Map<string, number>()
   /** Per-turn failure counter (exact_failure: consecutive failures of the same tool). */
   private readonly turnFailures = new Map<string, number>()
 
@@ -316,11 +317,13 @@ export class ToolsService extends Service {
   resetTurnCounters(): void {
     this.turnCounters.clear()
     this.turnFailures.clear()
+    this.turnCallHashes.clear()
   }
 
   /** Execute a batch of tool calls in parallel (serialOnly ones serialized), results returned in original call order. */
   async execute(calls: readonly ToolCall[], context: ToolExecutionContext = {}): Promise<ToolResult[]> {
     const results = new Array<ToolResult>(calls.length)
+    const extraWarn = new Array<string | undefined>(calls.length)
     const semaphore = new Semaphore(this.maxParallel)
     let serialChain: Promise<void> = Promise.resolve()
 
@@ -342,6 +345,29 @@ export class ToolsService extends Service {
             return Promise.resolve()
           }
         }
+        // Loop guardrails (Hermes tool_loop_guardrails): per-call hash counting for exact-failure / idempotent-no-progress
+        // warnings and hard stops, plus same-tool-failure hard stop.
+        const hashKey = `${call.name}:${(() => { try { return JSON.stringify(call.args ?? {}) } catch { return '' } })()}`
+        const callCount = (this.turnCallHashes.get(hashKey) ?? 0) + 1
+        this.turnCallHashes.set(hashKey, callCount)
+        const hardOn = this.guardrails.hardStopEnabled || (context.unattended !== undefined && this.guardrails.nonInteractiveHardStopEnabled)
+        const sameToolFails = this.turnFailures.get(call.name) ?? 0
+        const guardMsg: string[] = []
+        if (this.guardrails.warningsEnabled) {
+          if (callCount >= this.guardrails.warnAfter.idempotentNoProgress) guardMsg.push(`相同的 ${call.name} 调用已重复 ${callCount} 次（相同参数），结果可能不会改变，请更换参数或改用其他方式。`)
+          if (sameToolFails >= this.guardrails.warnAfter.sameToolFailure) guardMsg.push(`工具 ${call.name} 本轮已失败 ${sameToolFails} 次，考虑改用其他工具。`)
+        }
+        if (hardOn && sameToolFails >= this.guardrails.hardStopAfter.sameToolFailure) {
+          const w = `hard_stop: 工具 ${call.name} 本轮已失败 ${sameToolFails} 次，已停止继续调用。`
+          results[index] = { id: call.id, content: w, isError: true, guardrailWarning: w }
+          return Promise.resolve()
+        }
+        if (hardOn && (callCount >= this.guardrails.hardStopAfter.exactFailure || callCount >= this.guardrails.hardStopAfter.idempotentNoProgress)) {
+          const w = `hard_stop: 相同的 ${call.name} 调用已重复 ${callCount} 次，已停止继续调用（不要重复同一调用）。`
+          results[index] = { id: call.id, content: w, isError: true, guardrailWarning: w }
+          return Promise.resolve()
+        }
+        if (guardMsg.length) extraWarn[index] = guardMsg.join(' ')
         // Allowlist is enforced at execution time too (fail closed): a model that emits an out-of-allowlist
         // tool name (hallucination, injected content, stale replay) must not execute it.
         if (Array.isArray(context.allowedTools) && context.allowedTools.length) {
@@ -380,6 +406,13 @@ export class ToolsService extends Service {
       }),
     )
 
+    // Inject idempotent/same-tool warnings into the model-visible tool output.
+    for (let i = 0; i < results.length; i++) {
+      const w = extraWarn[i]
+      const r = results[i]
+      if (!w || !r || r.guardrailWarning) continue
+      results[i] = { ...r, content: `${r.content}\n[guardrail] ${w}`, guardrailWarning: w }
+    }
     return results
   }
 
@@ -481,6 +514,8 @@ export class ToolsService extends Service {
       let guardrailWarning: string | undefined
       if (this.guardrails.warningsEnabled && failures >= this.guardrails.warnAfter.exactFailure) {
         guardrailWarning = `工具 ${tool.name} 已连续失败 ${failures} 次，检查参数或改用其他方式，不要重复同样调用。`
+      } else if (this.guardrails.warningsEnabled && failures >= this.guardrails.warnAfter.sameToolFailure) {
+        guardrailWarning = `工具 ${tool.name} 本轮已失败 ${failures} 次，考虑改用其他工具。`
       }
       // failure output must go through the exact same redact/budget/truncate/spill pipeline as success (prevents exception text leaking credentials or bloating the session).
       const rawError = `error: ${String(error)}`
@@ -504,7 +539,7 @@ export class ToolsService extends Service {
       if (toolErrorMeta !== undefined) {
         try { metaValue = redactStructuredValue(toolErrorMeta, (s) => this.ctx.redact.redact(s)) } catch { metaValue = undefined }
       }
-      return { id: call.id, content: errContent, isError: true, ...(metaValue !== undefined ? { value: metaValue } : {}), ...(errSpilledTo ? { spilledTo: errSpilledTo } : {}), guardrailWarning, startedAt, finishedAt }
+      return { id: call.id, content: guardrailWarning ? `${errContent}\n[guardrail] ${guardrailWarning}` : errContent, isError: true, ...(metaValue !== undefined ? { value: metaValue } : {}), ...(errSpilledTo ? { spilledTo: errSpilledTo } : {}), guardrailWarning, startedAt, finishedAt }
     }
   }
   /** Plugins register a Web search backend (selectable by the builtin web_search). */
