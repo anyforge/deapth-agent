@@ -248,7 +248,9 @@ export class SelfImproveService extends Service {
       },
     ]
     const chunks: StreamChunk[] = []
-    for await (const chunk of this.ctx.llm.stream({ provider: this.provider, model: this.model, messages, reasoningEffort: 'off' })) {
+    const auxProvider = ((this.ctx as unknown as { agentLoop?: { provider?: string } }).agentLoop?.provider) || this.provider
+    const auxModel = ((this.ctx as unknown as { agentLoop?: { model?: string } }).agentLoop?.model) || this.model
+    for await (const chunk of this.ctx.llm.stream({ provider: auxProvider, model: auxModel, messages, reasoningEffort: 'off', signal: AbortSignal.timeout(60_000) })) {
       chunks.push(chunk)
       if (chunk.type === 'error') break
     }

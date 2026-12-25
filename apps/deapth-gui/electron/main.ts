@@ -226,7 +226,12 @@ app.whenReady().then(() => {
       const base = new URL(g.url); base.protocol = base.protocol === 'wss:' ? 'https:' : 'http:'
       const u = new URL('/artifact', base); u.searchParams.set('path', p)
       const res = await fetch(u, { headers: { 'x-deapth-ticket': g.protocols[1] || '' } })
-      if (!res.ok) return { ok: false, error: `artifact HTTP ${res.status}` }
+      if (!res.ok) {
+        let detail = ''
+        try { detail = (await res.text()).trim().slice(0, 160) } catch { /* ignore */ }
+        const reason = res.status === 403 ? 'outside allowed preview roots' : res.status === 404 ? 'file was deleted or moved' : 'gateway rejected the request'
+        return { ok: false, error: `artifact HTTP ${res.status} (${detail || reason})` }
+      }
       const len = Number(res.headers.get('content-length') || 0); if (len > 5 * 1024 * 1024) return { ok: false, error: 'file too large to preview (>5MB)' }
       const buf = Buffer.from(await res.arrayBuffer()); if (buf.length > 5 * 1024 * 1024) return { ok: false, error: 'file too large to preview (>5MB)' }
       return { ok: true, mime: res.headers.get('content-type') || 'application/octet-stream', base64: buf.toString('base64') }

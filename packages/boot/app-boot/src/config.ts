@@ -1343,7 +1343,8 @@ export function translateConfigToPlugins(config: DeapthConfig, homePath: string,
     tailMode: config.compression?.tail_mode === 'legacy' ? 'legacy' : 'lean',
     maxAttempts: config.compression?.max_attempts ?? 3,
     checkpointRequired: config.compression?.checkpoint_required ?? false,
-    contextLength: model?.context_length ?? 200_000,
+    // Prefer explicit config, then the detected per-model capability, then a conservative default.
+    contextLength: model?.context_length ?? (model as unknown as { model_capabilities?: Record<string, { context_length?: number }> })?.model_capabilities?.[String(model?.model ?? model?.default ?? '')]?.context_length ?? 200_000,
     // token estimate ratio + summary transcript/fallback char budgets (compression.chars_per_token / summary_transcript_chars / summary_fallback_chars)
     charsPerToken: config.compression?.chars_per_token,
     summaryTranscriptChars: config.compression?.summary_transcript_chars,

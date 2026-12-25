@@ -1169,7 +1169,7 @@ export async function handleExtraRpc(b: ExtraRpcBridge, method: string, params: 
     case 'prompt.cancel': {
       if (typeof ctx.agentLoop?.interrupt === 'function') {
         const sid = str(params, 'session_id') ?? (b.currentSession() ? String(b.currentSession()!.id) : undefined)
-        ctx.agentLoop.interrupt(undefined, sid)
+        ctx.agentLoop.hardInterrupt(undefined, sid)
         return ok({ cancelled: true })
       }
       return err('agentLoop unavailable', -32603)

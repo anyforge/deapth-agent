@@ -402,6 +402,7 @@ export default function App() {
   const [memoryResults, setMemoryResults] = useState<any[]>([])
   const [atOpen, setAtOpen] = useState(false)
   const [atItems, setAtItems] = useState<Array<{ text: string; display?: string; meta?: string }>>([])
+  const [atSel, setAtSel] = useState(0)
   const [atErr, setAtErr] = useState('')
   const [connError, setConnError] = useState('')
   const [version, setVersion] = useState('')
@@ -456,6 +457,7 @@ export default function App() {
   const [fileItems, setFileItems] = useState<Array<{ name: string; dir: boolean }>>([])
   const [fileErr, setFileErr] = useState('')
   const [artifactItems, setArtifactItems] = useState<Array<{ name: string; is_dir?: boolean; size?: number; mime?: string; path?: string }>>([])
+  const [artifactRev, setArtifactRev] = useState(0)
   const [artifactErr, setArtifactErr] = useState('')
   const [preview, setPreview] = useState<{ name: string; path: string; kind: 'text' | 'image' | 'none'; content: string; error?: string; mime?: string } | null>(null)
   const [showSettings, setShowSettings] = useState(false)
@@ -984,7 +986,9 @@ export default function App() {
   }
   useEffect(() => {
     const h = (e: Event) => { const u = String((e as CustomEvent)?.detail?.url ?? ''); if (u) openPreviewUrl(u) }
-    window.addEventListener('deapth-open-preview', h); return () => window.removeEventListener('deapth-open-preview', h)
+    const fh = (e: Event) => { const p = String((e as CustomEvent)?.detail?.path ?? ''); if (p) { void openPreview(p.split(/[\\/]/).filter(Boolean).pop() || 'file', p); setInspectorOpen(true) } }
+    window.addEventListener('deapth-open-preview', h); window.addEventListener('deapth-open-file-preview', fh)
+    return () => { window.removeEventListener('deapth-open-preview', h); window.removeEventListener('deapth-open-file-preview', fh) }
   }, [])
   const handleEvent = (ev: GatewayEvent) => {
     const p: any = ev.payload ?? {}
@@ -1000,6 +1004,10 @@ export default function App() {
     if (ev.type === 'clarify.request') { setClarify({ prompt_id: String(p.prompt_id ?? p.id ?? ''), questions: Array.isArray(p.questions) ? p.questions : [] }); setClarifyAns({}); return }
     if (ev.type === 'vault.prompt.request') { setVault({ request_id: String(p.request_id ?? ''), action: String(p.action ?? ''), site: String(p.site ?? p.origin ?? ''), hint: String(p.hint ?? '') }); setVaultValue(''); return }
     if (ev.type === 'vault.prompt.cancel') { setVault(prev => (!p.request_id || prev?.request_id === p.request_id ? null : prev)); setVaultValue(''); return }
+    if (ev.type === 'error') {
+      const msg = String(p.message ?? p.error ?? '')
+      if (msg) pushNotice('turn-error', `Error: ${msg}`, { kind: 'error', level: 'error' })
+    }
     if (ev.type === 'notification.show') { const key = String(p.key ?? `notice-${Date.now()}`); if (!evSid || !sidRef.current || evSid === sidRef.current) pushNotice(key, String(p.text ?? p.title ?? ''), { kind: String(p.kind ?? 'info'), level: String(p.level ?? 'info') }); return }
     if (ev.type === 'notification.clear') { const key = String(p.key ?? ''); setNotices(prev => prev.filter(n => n.key !== key)); return }
     if (ev.type === 'status.update') { if (!evSid || !sidRef.current || evSid === sidRef.current) pushNotice('status', String(p.text ?? ''), { kind: String(p.kind ?? 'status'), level: 'info' }); return }
@@ -1079,8 +1087,16 @@ export default function App() {
       scanLocalPreview(finalText)
       const sources = Array.isArray(p.sources) ? p.sources.map(String).filter(Boolean) : []
       const fileChanges = Array.isArray(p.file_changes) ? p.file_changes.filter((c: any) => c && typeof c.path === 'string').map((c: any) => ({ path: String(c.path), added: typeof c.added === 'number' ? c.added : undefined, deleted: typeof c.deleted === 'number' ? c.deleted : undefined, created: c.created === true })) : []
+      const failedTurn = p.status === 'error' || p.failed === true || Boolean(p.failure_reason) || Boolean(p.error)
+      if (failedTurn && !finalText) {
+        const reason = String(p.failure_reason ?? p.error ?? p.message ?? 'turn failed')
+        setMessages(prev => [...prev, { role: 'assistant', text: `⚠ Turn failed: ${reason}`, ts: now, usage }])
+        streamTextRef.current = ''; setStreamText(''); setBusy(false); setActivity([])
+        return
+      }
       if (finalText) { setMessages(prev => [...prev, { role: 'assistant', text: finalText, ts: now, usage, ...(sources.length ? { sources } : {}), ...(fileChanges.length ? { fileChanges } : {}), summary: { workedMs: Math.max(0, now - started), thoughtMs, tools, thinking: thinking.slice(0, 8000), interims, steps, toolList } }]); if (p.status !== 'interrupted') void window.deapthDesktop?.notify({ title: 'Deapth · turn complete', body: text.slice(0, 160) }) }
       if (usage.input != null || usage.cache != null) setUsageStat(prev => ({ ...prev, prompt: usage.input ?? prev.prompt, input: usage.input ?? prev.input, cacheRead: usage.cache ?? prev.cacheRead }))
+      setArtifactRev(v => v + 1)
       streamTextRef.current = ''; setStreamText(''); setBusy(false); setActivity([])
     } else if (ev.type === 'tool.start' || ev.type === 'tool.call') {
       const id = String(p.id ?? p.tool_call_id ?? p.tool_id ?? `${Date.now()}`)
@@ -1164,6 +1180,9 @@ export default function App() {
       if (last && !sidRef.current) {
         if (rows.some(x => x.id === last)) void openSession(last)
         else { localStorage.removeItem('deapth.lastSession'); setConnError('Previous session not found — started a fresh draft') }
+      } else if (sidRef.current) {
+        // Reconnect / gateway restart: resync the open session (clears a stuck busy state, picks up missed events).
+        if (rows.some(x => x.id === sidRef.current)) void openSession(sidRef.current)
       } else if (!last && !rows.length) setOnboarding(true)
     } catch (e) { setConn('error'); setConnError(String((e as Error)?.message ?? e)) }
   }
@@ -1193,18 +1212,22 @@ export default function App() {
     return () => window.clearInterval(id)
   }, [conn])
 
-  const newSession = async () => {
+  const newSession = async (): Promise<string | null> => {
     try {
       const r = await gw.rpc<{ session_id: string }>('session.create', { source: 'desktop', request_id: `gui-${Date.now()}`, workspaceId })
       interruptedRef.current = null; setSid(r.session_id); setMessages([]); setTrace([]); setStreamText(''); setActivity([]); setBusy(false); setOnboarding(false)
+      setPasteChips([]); setAttachments([]); pasteSeqRef.current = 0
       setUsageStat(prev => ({ prompt: 0, context: prev.context || 1000000, cacheRead: 0, input: 0 })); setCtxChars(0); autoPreviewedRef.current.clear()
       previewRestoringRef.current = true; setInspectorOpen(false); setInspTab('trace'); setBrowserUrl(''); setBrowserInput(''); setBrowserError(''); setPreview(null); window.setTimeout(() => { previewRestoringRef.current = false }, 0)
       await refreshSessions()
-    } catch (e) { setConnError(String((e as Error)?.message ?? e)) }
+      return r.session_id
+    } catch (e) { setConnError(String((e as Error)?.message ?? e)); return null }
   }
 
   const openSession = async (id: string) => {
     switchStartRef.current = performance.now()
+    setPasteChips([]); setAttachments([]); pasteSeqRef.current = 0
+    autoPreviewedRef.current.clear()
     try {
       const r = await gw.rpc<any>('session.resume', { session_id: id })
       const msgs: ChatMsg[] = buildRestoredMessages(r.messages ?? [])
@@ -1267,30 +1290,55 @@ export default function App() {
   }
   const submit = async () => {
     const pastes = pasteChips.slice()
+    const atts = attachments.slice()
     const text = [input.trim(), ...pastes.map(p => `[Pasted text #${p.id}: ${p.lines} lines → ${p.path}]`)].filter(Boolean).join('\n')
-    if (!text) return
+    // Attachments alone are a valid submission (Hermes: payload = text OR attachments).
+    if (!text && !atts.length) return
     if (busy) {
       if (!sid) return
-      setInput(''); setPasteChips([]); setSlashOpen(false); resetComposerHeight()
-      pushNotice('steer', 'Correction queued — injected into the running turn after the current step', { kind: 'steer', level: 'info' })
-      try { await gw.rpc('session.steer', { session_id: sid, message: text }) }
-      catch (e) { setNotices(prev => prev.filter(n => n.key !== 'steer')); setConnError(String((e as Error)?.message ?? e)); setInput(input); setPasteChips(pastes) }
+      const restoreBusyDraft = () => { setInput(input); setPasteChips(pastes); setAttachments(atts) }
+      if (atts.length) {
+        // Steer injects text only: attachments have to travel with a queued prompt.
+        try {
+          await gw.rpc('prompt.submit', { session_id: sid, text, attachments: atts, queued: true, early_admission: true })
+          setInput(''); setPasteChips([]); setAttachments([]); setSlashOpen(false); resetComposerHeight()
+          setMessages(prev => [...prev, { role: 'user', text, attachments: atts }])
+          pushNotice('steer', 'Queued — will run when the current turn finishes', { kind: 'steer', level: 'info' })
+        } catch (e) { setConnError(`Queue failed: ${String((e as Error)?.message ?? e)}`); restoreBusyDraft() }
+        return
+      }
+      setInput(''); setPasteChips([]); setAttachments([]); setSlashOpen(false); resetComposerHeight()
+      try {
+        const r = await gw.rpc<{ steered?: boolean; status?: string }>('session.steer', { session_id: sid, message: text })
+        if (r?.steered === true) {
+          pushNotice('steer', 'Correction queued — injected into the running turn after the current step', { kind: 'steer', level: 'info' })
+        } else {
+          // The turn already ended (or steering was refused): queue instead of dropping the draft.
+          await gw.rpc('prompt.submit', { session_id: sid, text, queued: true, early_admission: true })
+          setMessages(prev => [...prev, { role: 'user', text }])
+          pushNotice('steer', 'Queued — will run when the current turn finishes', { kind: 'steer', level: 'info' })
+        }
+      } catch (e) { setNotices(prev => prev.filter(n => n.key !== 'steer')); setConnError(String((e as Error)?.message ?? e)); restoreBusyDraft() }
       return
     }
     let target = sid
     if (!target) {
-      await newSession()
-      // newSession updates state asynchronously; create directly for first submit
-      try { const r = await gw.rpc<{ session_id: string }>('session.create', { source: 'desktop', request_id: `gui-${Date.now()}`, workspaceId }); target = r.session_id; setSid(target) } catch (e) { setMessages(prev => [...prev, { role: 'assistant', text: `Error: ${String((e as Error)?.message ?? e)}` }]); return }
+      target = await newSession()
+      if (!target) return
     }
-    setInput(''); setPasteChips([]); setSlashOpen(false); resetComposerHeight()
-    const atts = attachments.slice(); setAttachments([])
+    setInput(''); setPasteChips([]); setAttachments([]); setSlashOpen(false); resetComposerHeight()
     setMessages(prev => [...prev, { role: 'user', text, ...(atts.length ? { attachments: atts } : {}) }])
     appendLocalTrace('user/message', { content: text })
     setCtxChars(c => c + text.length + 24)
     interruptedRef.current = null; setBusy(true); turnStartRef.current = Date.now()
     try { await gw.rpc('prompt.submit', { session_id: target, text, early_admission: true, ...(atts.length ? { attachments: atts } : {}) }) }
-    catch (e) { setBusy(false); setMessages(prev => [...prev, { role: 'assistant', text: `Error: ${String((e as Error)?.message ?? e)}` }]) }
+    catch (e) {
+      // Keep the user's draft: restore composer state and drop the optimistic bubble.
+      setBusy(false)
+      setMessages(prev => prev.slice(0, -1))
+      setInput(input); setPasteChips(pastes); setAttachments(atts)
+      setConnError(`Send failed: ${String((e as Error)?.message ?? e)} — draft restored`)
+    }
   }
   const onDropFiles = (e: React.DragEvent) => {
     e.preventDefault(); setDragOver(false)
@@ -1307,18 +1355,32 @@ export default function App() {
     if (!r?.ok || r.html === undefined) { setUiPluginPreviewErr(r?.error || 'cannot load UI plugin entry'); return }
     setUiPluginPreview({ name: r.name || p.name, html: r.html })
   }
+  const previewReqRef = useRef(0)
   const openPreview = async (name: string, path: string, knownMime?: string) => {
+    const req = ++previewReqRef.current
+    const mine = () => req === previewReqRef.current
     setPreview({ name, path, kind: 'none', content: 'Loading…' })
     const r = await window.deapthDesktop?.artifactFetch(path)
+    if (!mine()) return
     if (!r?.ok) { setPreview({ name, path, kind: 'none', content: '', error: r?.error || 'preview unavailable' }); return }
     const mime = r.mime || knownMime || 'application/octet-stream'
     const b64 = r.base64 || ''
     if (mime.startsWith('image/')) { setPreview({ name, path, kind: 'image', content: `data:${mime};base64,${b64}`, mime }); return }
-    if (mime.startsWith('text/') || /json|xml|javascript|typescript|yaml|markdown|svg/.test(mime) || !knownMime) {
-      try { const bin = atob(b64); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0)); const text = new TextDecoder().decode(bytes.slice(0, 120_000)); setPreview({ name, path, kind: 'text', content: text, mime }) } catch { setPreview({ name, path, kind: 'none', content: '', error: 'cannot decode text' }) }
-      return
+    const textLikeMime = mime.startsWith('text/') || /json|xml|javascript|typescript|yaml|markdown|svg/.test(mime)
+    const textLikeName = /\.(md|markdown|txt|json|jsonl|ya?ml|toml|ini|cfg|conf|env|log|csv|tsv|ts|tsx|js|jsx|mjs|cjs|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|bash|zsh|fish|sql|html?|css|scss|less|vue|svelte|xml|svg|diff|patch)$/i.test(name)
+    if (textLikeMime || (mime === 'application/octet-stream' && textLikeName)) {
+      try {
+        const bin = atob(b64); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0))
+        // binary sniff: NUL byte in the first 8 KB → refuse to decode as text (Hermes preview-file warning)
+        const probe = bytes.slice(0, 8192)
+        if (probe.includes(0)) { setPreview({ name, path, kind: 'none', content: '', error: 'binary file — preview not supported (use Reveal in Finder)', mime }); return }
+        const truncated = bytes.length > 240_000
+        const decoder = new TextDecoder()
+        const text = decoder.decode(bytes.slice(0, 240_000), { stream: truncated })
+        setPreview({ name, path, kind: 'text', content: truncated ? `${text}\n\n… (truncated: showing first 240 KB of ${(bytes.length / 1024).toFixed(0)} KB)` : text, mime }); return
+      } catch { setPreview({ name, path, kind: 'none', content: '', error: 'cannot decode text' }); return }
     }
-    setPreview({ name, path, kind: 'none', content: '', error: `preview not supported for ${mime}` })
+    setPreview({ name, path, kind: 'none', content: '', error: `preview not supported for ${mime}`, mime })
   }
   const autoGrow = (el: HTMLTextAreaElement) => { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px` }
   const insertTextAtCursor = (snippet: string) => {
@@ -1872,7 +1934,19 @@ export default function App() {
       const order = slashOrderRef.current.length ? slashOrderRef.current : slashItems
       if (e.key === 'ArrowDown') { e.preventDefault(); setSlashSel(i => order.length ? (i + 1) % order.length : 0); return }
       if (e.key === 'ArrowUp') { e.preventDefault(); setSlashSel(i => order.length ? (i - 1 + order.length) % order.length : 0); return }
-      if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); const it = order[slashSel] || order[0]; if (it) { setInput(it.text); setSlashOpen(false); setSlashSel(0); resetComposerHeight() } return }
+      if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); const it = order[Math.min(slashSel, Math.max(0, order.length - 1))] || order[0]; if (it) { setInput(it.text); setSlashOpen(false); setSlashSel(0); resetComposerHeight() } return }
+    }
+    if (atOpen && atItems.length) {
+      // @ completion keyboard navigation (the popup advertises Enter/Tab insert)
+      if (e.key === 'ArrowDown') { e.preventDefault(); setAtSel(i => (i + 1) % atItems.length); return }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setAtSel(i => (i - 1 + atItems.length) % atItems.length); return }
+      if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
+        e.preventDefault()
+        const it = atItems[Math.min(atSel, atItems.length - 1)]
+        if (it) insertAt(it.text)
+        setAtOpen(false); setAtSel(0)
+        return
+      }
     }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit() }
     if (e.key === 'Escape') { setSlashOpen(false); if (busy) void stop() }
@@ -1924,7 +1998,7 @@ export default function App() {
       const r = await gw.rpc<{ entries?: any[] }>('artifact.list', { path: dir })
       setArtifactItems(Array.isArray(r.entries) ? r.entries : [])
     }).catch(e => { setArtifactItems([]); setArtifactErr(String((e as Error)?.message ?? e)) })
-  }, [inspTab, sid, conn])
+  }, [inspTab, sid, conn, artifactRev])
   const paletteResults = useMemo(() => {
     const q = paletteQuery.trim().toLowerCase()
     const sess = sessions.filter(s => !q || `${s.title ?? ''} ${s.id}`.toLowerCase().includes(q)).slice(0, 6).map(s => ({ kind: 'session', label: s.title?.trim() || 'New session', sub: s.id.slice(0, 16) + '…', run: () => { setPaletteOpen(false); void openSession(s.id) } }))
@@ -2178,7 +2252,7 @@ export default function App() {
                   <button className="slash-btn" title="/" onClick={() => setSlashOpen(v => !v)}>/</button>
                   <div className="spacer" />
                   <button className={`voice-btn ${recording ? 'recording' : ''}`} title={recording ? 'Stop recording' : T('voice')} aria-label={T('voice')} onClick={() => void toggleVoiceRecord()}><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M19 11a7 7 0 0 1-14 0"/><path d="M12 18v3"/></svg></button>
-                  {busy ? <button className="send-btn stop" title="Stop" aria-label="Stop" onClick={() => void stop()}><IconStop width={12} height={12} /></button> : <button className="send-btn" title={T('send')} aria-label={T('send')} disabled={!input.trim() && pasteChips.length === 0} onClick={() => void submit()}><IconSend width={15} height={15} /></button>}
+                  {busy ? <button className="send-btn stop" title="Stop" aria-label="Stop" onClick={() => void stop()}><IconStop width={12} height={12} /></button> : <button className="send-btn" title={T('send')} aria-label={T('send')} disabled={!input.trim() && pasteChips.length === 0 && attachments.length === 0} onClick={() => void submit()}><IconSend width={15} height={15} /></button>}
                 </div>
                 </>)}
               </div>
@@ -2224,8 +2298,8 @@ export default function App() {
                 <div className="browser-host" ref={browserHostRef}>{!browserUrl && <div className="placeholder">Embedded browser preview. Enter a localhost/dev URL above — pages run in an isolated WebContentsView (no Node, no preload, popups blocked) and http/https only.</div>}</div>
               </div>}
               {inspTab === 'files' && <div className="insp-card"><div className="insp-card-head"><span className="path">{T('files')}</span><span className="badge">{workspaces.find(w => w.id === workspaceId)?.projectDir ? 'projectDir' : 'workspace'}</span></div><div className="insp-list">{fileErr ? <div className="browser-error" style={{ margin: 8 }}>{fileErr}</div> : fileItems.length === 0 ? <div className="placeholder">No files visible (or no workspace root bound).</div> : fileItems.map(f => <div className="insp-row" key={f.name} title={f.name} onClick={() => { if (f.dir) return; const proj = workspaces.find(w => w.id === workspaceId)?.projectDir || workspaces.find(w => w.id === workspaceId)?.workspaceDir || ''; if (proj) void openPreview(f.name, `${proj.replace(/\/$/, '')}/${f.name}`) }}><span className="insp-ic">{f.dir ? '▸' : '·'}</span><span className="ellipsis">{f.name}</span></div>)}</div></div>}
-{preview && <div className="insp-card"><div className="insp-card-head"><span className="path ellipsis" title={preview.path}>{preview.name}</span><div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}><button className="btn" title="Reveal in Finder" onClick={() => void window.deapthDesktop?.showInFolder(preview.path)}>Finder</button><button className="btn" title="Copy full path" onClick={() => void copyText(preview.path)}>Copy path</button><button className="btn" onClick={() => setPreview(null)}>×</button></div></div>{preview.error ? <div className="browser-error" style={{ margin: 8 }}>{preview.error}</div> : preview.kind === 'image' ? <img className="insp-img" src={preview.content} alt={preview.name} /> : (/markdown/i.test(preview.mime || '') || /\.(md|markdown)$/i.test(preview.name)) ? <div className="insp-preview md-preview"><MdText text={preview.content} /></div> : <pre className="insp-preview">{preview.content}</pre>}</div>}
-              {inspTab === 'artifacts' && <div className="insp-card"><div className="insp-card-head"><span className="path">Artifacts</span><span className="badge">{artifactItems.length}</span></div><div className="insp-list">{artifactErr ? <div className="browser-error" style={{ margin: 8 }}>{artifactErr}</div> : artifactItems.length === 0 ? <div className="placeholder">No artifacts for this session yet.</div> : artifactItems.map(a => <div className="insp-row" key={a.path || a.name} title={a.path || a.name} onClick={() => { if (!a.is_dir && a.path) void openPreview(a.name, a.path, a.mime) }}><span className="insp-ic">{a.is_dir ? '▸' : '◇'}</span><span className="ellipsis" style={{ flex: 1 }}>{a.name}</span><span className="insp-meta">{a.mime ? a.mime.split(';')[0] : a.is_dir ? 'dir' : a.size != null ? fmtSize(a.size) : ''}</span>{a.path && <button className="mini-btn" title="Copy full path" onClick={e => { e.stopPropagation(); void copyText(a.path!) }}>⧉</button>}{a.path && !a.is_dir && <button className="mini-btn danger" title="Delete artifact" onClick={async e => { e.stopPropagation(); if (!window.confirm(`Delete artifact ${a.name}?`)) return; try { await gw.rpc('artifact.delete', { path: a.path }); setArtifactItems(prev => prev.filter(x => x.path !== a.path)) } catch (err) { setArtifactErr(String((err as Error)?.message ?? err)) } }}>×</button>}</div>)}</div></div>}
+{preview && <div className="insp-card"><div className="insp-card-head"><span className="path ellipsis" title={preview.path}>{preview.name}</span><div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}><button className="btn" title="Reveal in Finder" onClick={() => void window.deapthDesktop?.showInFolder(preview.path)}>Finder</button><button className="btn" title="Copy full path" onClick={() => void copyText(preview.path)}>Copy path</button><button className="btn" onClick={() => setPreview(null)}>×</button></div></div>{preview.error ? <div className="browser-error" style={{ margin: 8 }}>{preview.error} <button className="btn" style={{ marginLeft: 8 }} onClick={() => void openPreview(preview.name, preview.path)}>Retry</button></div> : preview.kind === 'image' ? <img className="insp-img" src={preview.content} alt={preview.name} /> : (/markdown/i.test(preview.mime || '') || /\.(md|markdown)$/i.test(preview.name)) ? <div className="insp-preview md-preview"><MdText text={preview.content} /></div> : <pre className="insp-preview">{preview.content}</pre>}</div>}
+              {inspTab === 'artifacts' && <div className="insp-card"><div className="insp-card-head"><span className="path">Artifacts</span><span className="badge">{artifactItems.length}</span><button className="btn" style={{ marginLeft: 'auto' }} title="Refresh" onClick={() => setArtifactRev(v => v + 1)}>↻</button></div><div className="insp-list">{artifactErr ? <div className="browser-error" style={{ margin: 8 }}>{artifactErr}</div> : artifactItems.length === 0 ? <div className="placeholder">No artifacts for this session yet.</div> : artifactItems.map(a => <div className="insp-row" key={a.path || a.name} title={a.path || a.name} onClick={() => { if (!a.is_dir && a.path) void openPreview(a.name, a.path, a.mime) }}><span className="insp-ic">{a.is_dir ? '▸' : '◇'}</span><span className="ellipsis" style={{ flex: 1 }}>{a.name}</span><span className="insp-meta">{a.mime ? a.mime.split(';')[0] : a.is_dir ? 'dir' : a.size != null ? fmtSize(a.size) : ''}</span>{a.path && <button className="mini-btn" title="Copy full path" onClick={e => { e.stopPropagation(); void copyText(a.path!) }}>⧉</button>}{a.path && !a.is_dir && <button className="mini-btn danger" title="Delete artifact" onClick={async e => { e.stopPropagation(); if (!window.confirm(`Delete artifact ${a.name}?`)) return; try { await gw.rpc('artifact.delete', { path: a.path }); setArtifactItems(prev => prev.filter(x => x.path !== a.path)) } catch (err) { setArtifactErr(String((err as Error)?.message ?? err)) } }}>×</button>}</div>)}</div></div>}
             </div>
           </aside>}
         </div>

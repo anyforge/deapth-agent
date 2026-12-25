@@ -38,7 +38,7 @@ export function LinkChip({ href, label }: { href: string; label?: string }) {
 export function FileChip({ path, label, openLabel }: { path: string; label?: string; openLabel?: string }) {
   const full = normPath(path)
   return <span className="md-chip md-file-chip" title={full}>
-    <button type="button" className="md-chip-main" title={openLabel ? `${openLabel}: ${full}` : full} onClick={() => { void window.deapthDesktop?.openPath(full) }}>{label || pathLabel(full)}</button>
+    <button type="button" className="md-chip-main" title={openLabel ? `${openLabel}: ${full}` : full} onClick={() => { if (/[\\/]$/.test(full)) void window.deapthDesktop?.openPath(full); else window.dispatchEvent(new CustomEvent('deapth-open-file-preview', { detail: { path: full } })) }}>{label || pathLabel(full)}</button>
     <button type="button" className="md-chip-act" title="Open containing folder" onClick={() => { void window.deapthDesktop?.showInFolder(full) }}><IconFolder width={15} height={15} /></button>
     <button type="button" className="md-chip-act" title="Copy path" onClick={() => copyVal(full, 'Path')}><IconCopy width={13} height={13} /></button>
   </span>

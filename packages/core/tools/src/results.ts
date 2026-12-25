@@ -45,7 +45,10 @@ export async function maybePersistToolResult(
   const path = join(spilloverDir, `${hash}.txt`)
   await mkdir(spilloverDir, { recursive: true, mode: 0o700 })
   await writeFile(path, content, 'utf8')
-  const preview = content.slice(0, previewChars)
+  // head + tail preview (Hermes tools/results.py puts a head+tail preview in context)
+  const preview = content.length > previewChars * 2
+    ? `${content.slice(0, previewChars)}\n… [中间省略 ${content.length - previewChars * 2} 字符] …\n${content.slice(-previewChars)}`
+    : content.slice(0, previewChars)
   return {
     content: `${preview}\n… [完整输出已落盘 ${path}，共 ${content.length} 字符] …`,
     spilledTo: path,

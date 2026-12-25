@@ -2,6 +2,18 @@
 
 Deapth 使用 **OpenAI 兼容**的模型接口。你可以配置任意兼容端点（OpenAI、DeepSeek、Groq、本地 vLLM/Ollama、企业内网网关等），也可以在同一个 Profile 中配置多个提供商并随时切换。
 
+## 协议模式（`api_mode`）
+
+`model.api_mode` 选择通信协议：`auto`（默认）| `openai` | `anthropic` | `gemini`。`auto` 会根据 provider 名称与 `base_url` 主机自动判断：
+
+| 端点 | 协议 |
+| --- | --- |
+| `api.anthropic.com`，或 provider 为 `anthropic` / `claude` | Anthropic Messages API（`x-api-key` + `anthropic-version`） |
+| `generativelanguage.googleapis.com` / `aiplatform.googleapis.com`，或 provider 为 `gemini` | Google Gemini API（`x-goog-api-key`） |
+| 其它——OpenAI、DeepSeek、Groq、OpenRouter、vLLM、Ollama，以及 LiteLLM 等转成 OpenAI 格式的网关（包括经这类网关调用的 Claude / Gemini 模型） | OpenAI 兼容 chat completions |
+
+因此直连 Anthropic / Gemini 官方 Key 无需网关，而网关仍走 OpenAI 协议。**Detect models** / **Test** 同样按协议处理（Anthropic `/v1/models` 自动翻页；Gemini 返回的 id 会去掉 `models/` 前缀）。
+
 ## 主提供商
 
 ```yaml

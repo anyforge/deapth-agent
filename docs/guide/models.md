@@ -2,6 +2,18 @@
 
 Deapth uses **OpenAI-compatible** model endpoints. You can configure OpenAI, DeepSeek, Groq, local vLLM/Ollama, intranet gateways, etc., and switch between multiple providers in one profile.
 
+## Wire protocols (`api_mode`)
+
+`model.api_mode` selects the wire protocol: `auto` (default) | `openai` | `anthropic` | `gemini`. With `auto`, Deapth picks the protocol from the provider label and the `base_url` host:
+
+| Endpoint | Protocol |
+| --- | --- |
+| `api.anthropic.com`, or provider `anthropic` / `claude` | Anthropic Messages API (`x-api-key` + `anthropic-version`) |
+| `generativelanguage.googleapis.com` / `aiplatform.googleapis.com`, or provider `gemini` | Google Gemini API (`x-goog-api-key`) |
+| anything else — OpenAI, DeepSeek, Groq, OpenRouter, vLLM, Ollama, and LiteLLM-style gateways that translate to OpenAI format (Claude/Gemini models behind such a gateway included) | OpenAI-compatible chat completions |
+
+Direct Anthropic / Gemini API keys therefore work without a gateway, while gateways keep working on the OpenAI wire. **Detect models** / **Test** follow the same protocol (Anthropic `/v1/models` is paginated; Gemini ids are returned without the `models/` prefix).
+
 ## Primary provider
 
 ```yaml

@@ -167,6 +167,13 @@ class IterationBudget {
   }
 }
 
+
+/** Provider context-overflow rejection: "This model's maximum context length is N tokens" / prompt too long / too many tokens. */
+function isContextOverflowError(message: string, status?: number): boolean {
+  if (status !== 400 && status !== 413 && status !== 422) return false
+  return /context.?length|maximum context|prompt is too long|too many tokens|reduce the length|context window|exceeds the context|input is too long|token limit/i.test(message)
+}
+
 export class AgentLoop extends Service {
   static inject = ['llm', 'tools', 'sessions', 'compaction', 'systemPrompt', 'planMode', 'selfImprove', 'redact', 'memory'] as const
 
@@ -717,6 +724,18 @@ export class AgentLoop extends Service {
       // Persist the compacted result without the original system prompt (the next run rebuilds the system prompt; avoids duplication).
       if (session) session.append('context/compaction', { messages: compacted })
       state.messages = leadingSystem.length ? [...leadingSystem, ...compacted] : compacted
+      // Only refund / reset the attempt counter when the estimate actually dropped under the threshold;
+      // an ineffective compaction counts against max compression attempts (Hermes max_compression_attempts).
+      const stillOver = (() => { try { return this.ctx.compaction.needsCompaction(state.messages) } catch { return false } })()
+      if (stillOver) {
+        state.compressionAttempts += 1
+        if (state.compressionAttempts >= this.maxCompressionAttempts) {
+          state.exitReason = 'context_compression_exhausted'
+          state.failed = true
+          return 'break'
+        }
+        return 'continue'
+      }
       state.compressionAttempts = 0
       budget.refund()
       state.apiCallCount -= 1
@@ -785,6 +804,8 @@ export class AgentLoop extends Service {
       }
       // Soft interrupt stops at chunk boundaries (already broken inside collect); backstop here: don't retry the already-streamed part as an error
       if (this.isInterruptRequested(state.sessionId)) {
+        // Soft interrupt: keep whatever streamed before the break (previously the partial reply was discarded).
+        try { const partial = this.normalize(chunks); if (partial.text) state.partialText = partial.text } catch { /* ignore */ }
         state.exitReason = 'interrupted'
         return { action: 'break' }
       }
@@ -793,8 +814,25 @@ export class AgentLoop extends Service {
       lastError = err.message
       lastErrorStatus = err.status
       if (signal?.aborted || this.isInterruptRequested(state.sessionId)) {
+        try { const partial = this.normalize(chunks); if (partial.text) state.partialText = partial.text } catch { /* ignore */ }
         state.exitReason = 'interrupted'
         return { action: 'break' }
+      }
+      // Context overflow (provider 400): force one compaction and retry the call (Hermes _provider_overflow_recovery)
+      // instead of failing the turn.
+      if (isContextOverflowError(err.message, err.status) && !(state as unknown as { overflowRetried?: boolean }).overflowRetried) {
+        try {
+          const before = state.messages
+          const compacted = await this.ctx.compaction.maybeCompact(state.messages, state.sessionId, { force: true })
+          if (Array.isArray(compacted) && compacted !== before) {
+            const leading: Message[] = []
+            for (const lm of before) { if (lm.role !== 'system') break; leading.push(lm) }
+            state.messages = leading.length ? [...leading, ...compacted] : compacted
+            ;(state as unknown as { overflowRetried?: boolean }).overflowRetried = true
+            attempt = Math.max(0, attempt - 1)
+            continue
+          }
+        } catch { /* ignore and fall through to the normal error path */ }
       }
       // No backoff after the last attempt (adapted from Hermes `while retry_count < max_retries`: maxRetries calls total)
       if (attempt >= this.maxRetries - 1) break

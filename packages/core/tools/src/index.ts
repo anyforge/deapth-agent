@@ -335,10 +335,20 @@ export class ToolsService extends Service {
           if (cap > 0 && count > cap) {
             results[index] = {
               id: call.id,
-              content: `loop_cap exceeded: ${capKey} called ${count} times this turn (cap ${cap}).`,
+              content: `loop_cap exceeded: ${capKey} called ${count} times this turn (cap ${cap}). [guardrail] 超过每 turn ${capKey} 上限（${cap} 次），停止继续调用该工具。`,
               isError: true,
               guardrailWarning: `超过每 turn ${capKey} 上限（${cap} 次），停止继续调用该工具。`,
             }
+            return Promise.resolve()
+          }
+        }
+        // Allowlist is enforced at execution time too (fail closed): a model that emits an out-of-allowlist
+        // tool name (hallucination, injected content, stale replay) must not execute it.
+        if (Array.isArray(context.allowedTools) && context.allowedTools.length) {
+          const exact = new Set(context.allowedTools.filter((t) => !t.endsWith('*')))
+          const prefixes = context.allowedTools.filter((t) => t.endsWith('*')).map((t) => t.slice(0, -1))
+          if (!exact.has(call.name) && !prefixes.some((p) => call.name.startsWith(p))) {
+            results[index] = { id: call.id, content: `tool "${call.name}" is not allowed in this session`, isError: true }
             return Promise.resolve()
           }
         }
@@ -421,12 +431,21 @@ export class ToolsService extends Service {
       // skipRedaction only lets a tool do its own Hermes-style redaction (e.g. CDP binary-field exemption); never off by default
       const redacted = skipRedaction ? text : this.ctx.redact.redact(text)
       const budgeted = applyToolOutputBudget(redacted, this.toolOutput)
-      // per-tool result char budget: the tool's own maxResultSizeChars wins, otherwise the config tools/tool_output default
-      const truncated = truncateResult(budgeted, tool.maxResultSizeChars ?? this.maxResultChars)
-      const { content, spilledTo } = await maybePersistToolResult(truncated, this.spilloverDir, {
-        resultSizeChars: this.maxResultChars,
-        previewChars: this.spilloverPreviewChars,
-      })
+      // Spill the full (budgeted) output to a file first and keep a head+tail preview in context;
+      // hard truncation only when spilling fails (previously truncation ran first, so nothing ever spilled).
+      const resultBudget = tool.maxResultSizeChars ?? this.maxResultChars
+      let content = budgeted
+      let spilledTo: string | undefined
+      try {
+        const outcome = await maybePersistToolResult(budgeted, this.spilloverDir, {
+          resultSizeChars: resultBudget,
+          previewChars: this.spilloverPreviewChars,
+        })
+        content = outcome.content
+        spilledTo = outcome.spilledTo
+      } catch {
+        content = truncateResult(budgeted, resultBudget)
+      }
       // structured return value: an explicit { content, value } wins; otherwise auto-derived from JSON strings / plain objects (only JSON-serializable, within-budget values kept).
       let structured: unknown
       try {
@@ -467,11 +486,19 @@ export class ToolsService extends Service {
       const rawError = `error: ${String(error)}`
       const redactedError = this.ctx.redact.redact(rawError)
       const budgetedError = applyToolOutputBudget(redactedError, this.toolOutput)
-      const truncatedError = truncateResult(budgetedError, tool.maxResultSizeChars ?? this.maxResultChars)
-      const { content: errContent, spilledTo: errSpilledTo } = await maybePersistToolResult(truncatedError, this.spilloverDir, {
-        resultSizeChars: this.maxResultChars,
-        previewChars: this.spilloverPreviewChars,
-      })
+      const errBudget = tool.maxResultSizeChars ?? this.maxResultChars
+      let errContent = budgetedError
+      let errSpilledTo: string | undefined
+      try {
+        const outcome = await maybePersistToolResult(budgetedError, this.spilloverDir, {
+          resultSizeChars: errBudget,
+          previewChars: this.spilloverPreviewChars,
+        })
+        errContent = outcome.content
+        errSpilledTo = outcome.spilledTo
+      } catch {
+        errContent = truncateResult(budgetedError, errBudget)
+      }
       const toolErrorMeta = (error as { __deapthToolError?: unknown } | null)?.__deapthToolError
       let metaValue: unknown
       if (toolErrorMeta !== undefined) {

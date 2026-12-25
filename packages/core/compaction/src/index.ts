@@ -130,7 +130,15 @@ export class CompactionService extends Service {
         if (typeof n === 'number' && Number.isFinite(n) && n >= 0) return Math.trunc(n)
       } catch { /* fallback */ }
     }
-    return messages.reduce((n, m) => n + Math.ceil(m.content.length / this.charsPerToken), 0)
+    // Charge everything that enters the prompt: text, tool-call arguments, reasoning and images
+    // (Hermes _estimate_msg_budget_tokens). Charging only `content` made tool-heavy sessions look tiny.
+    return messages.reduce((n, m) => {
+      let t = Math.ceil((m.content?.length ?? 0) / this.charsPerToken)
+      if (m.toolCalls?.length) t += Math.ceil(JSON.stringify(m.toolCalls).length / this.charsPerToken)
+      if (m.reasoning) t += Math.ceil(m.reasoning.length / this.charsPerToken)
+      if (m.images?.length) t += m.images.length * 512
+      return n + t
+    }, 0)
   }
 
   /** Register a context-engine provider (later registration overrides; disposer restores the previous/builtin one). */
@@ -234,12 +242,45 @@ export class CompactionService extends Service {
       this.ctx.checkpoint.save(sessionId, messages)
     }
 
-    const keep = messages.slice(-this.protectLastN)
-    const old = messages.slice(0, -this.protectLastN)
+    // Never start the kept tail with orphan tool results: walk the cut forward past tool messages
+    // (Hermes _remove_orphaned_tool_messages), then repair tool_call/tool pairs after trimming.
+    let start = Math.max(0, messages.length - this.protectLastN)
+    while (start < messages.length && messages[start]!.role === 'tool') start += 1
+    const keep = messages.slice(start)
+    const old = messages.slice(0, start)
+    if (!old.length) return messages
     // tail budget: trim tail messages from the oldest end past the target_ratio budget (keep at least 1).
     const trimmedKeep = await this.trimTailToBudget(keep)
     const summary = await this.summarize(old)
-    return [{ role: 'system', content: `[Conversation summary]\n${summary}` }, ...trimmedKeep]
+    return this.repairToolPairs([{ role: 'system', content: `[Conversation summary]\n${summary}` }, ...trimmedKeep])
+  }
+
+  /** Drop orphan tool results and tool_calls whose partner was cut (Hermes _remove_orphaned_tool_messages). */
+  private repairToolPairs(messages: Message[]): Message[] {
+    const out: Message[] = []
+    for (let i = 0; i < messages.length; i++) {
+      const m = messages[i]!
+      if (m.role === 'tool') {
+        let ok = false
+        for (let k = out.length - 1; k >= 0; k--) {
+          const prev = out[k]!
+          if (prev.role === 'assistant') { ok = Boolean(prev.toolCalls?.some((tc) => tc.id === m.toolCallId)); break }
+          if (prev.role !== 'tool') break
+        }
+        if (ok) out.push(m)
+        continue
+      }
+      if (m.role === 'assistant' && m.toolCalls?.length) {
+        const ids = new Set<string>()
+        for (let j = i + 1; j < messages.length && messages[j]!.role === 'tool'; j++) if (messages[j]!.toolCallId) ids.add(messages[j]!.toolCallId!)
+        const calls = m.toolCalls.filter((tc) => ids.has(tc.id))
+        if (calls.length) out.push({ ...m, toolCalls: calls })
+        else if (m.content) out.push({ ...m, toolCalls: undefined })
+        continue
+      }
+      out.push(m)
+    }
+    return out
   }
 
   /** Trim the protected tail from the oldest end by the target_ratio budget; return as-is when under budget. */
@@ -263,25 +304,31 @@ export class CompactionService extends Service {
   }
 
   private async summarize(messages: readonly Message[]): Promise<string> {
-    const transcript = messages.map((m) => `${m.role}: ${m.content}`).join('\n').slice(0, this.summaryTranscriptChars)
+    const rendered = messages.map((m) => `${m.role}: ${m.content}${m.toolCalls?.length ? ` [tool_calls: ${JSON.stringify(m.toolCalls).slice(0, 4000)}]` : ''}`).join('\n')
+    // Keep the most recent part of the range being compacted (the old slice kept the oldest and dropped the newest).
+    const transcript = rendered.length > this.summaryTranscriptChars ? rendered.slice(-this.summaryTranscriptChars) : rendered
     const chunks: StreamChunk[] = []
+    let failed = false
     try {
       for await (const chunk of this.ctx.llm.stream({
-        provider: this.provider,
-        model: this.model,
+        // Resolve the route lazily: /model or a hot config change must re-route auxiliary calls too.
+        provider: ((this.ctx as unknown as { agentLoop?: { provider?: string } }).agentLoop?.provider) || this.provider,
+        model: ((this.ctx as unknown as { agentLoop?: { model?: string } }).agentLoop?.model) || this.model,
         // summarization is an auxiliary lane: no thinking (Hermes auxiliary lanes request reasoning off)
         reasoningEffort: 'off',
+        maxTokens: Math.min(4096, Math.max(256, Math.floor(this.contextLength / 16))),
+        signal: AbortSignal.timeout(60_000),
         messages: [
           { role: 'system', content: 'Summarize the following conversation into a concise summary, preserving key facts, decisions, and next steps.' },
           { role: 'user', content: transcript },
         ],
       })) {
         chunks.push(chunk)
+        if (chunk.type === 'error') { failed = true; break }
       }
-    } catch {
-      return transcript.slice(0, this.summaryFallbackChars)
-    }
-    return chunks.filter((c): c is Extract<StreamChunk, { type: 'text-delta' }> => c.type === 'text-delta').map((c) => c.text).join('') || transcript.slice(0, this.summaryFallbackChars)
+    } catch { failed = true }
+    const text = failed ? '' : chunks.filter((c): c is Extract<StreamChunk, { type: 'text-delta' }> => c.type === 'text-delta').map((c) => c.text).join('')
+    return text.trim() || `[Conversation summary unavailable — kept a truncated transcript]\n${transcript.slice(-this.summaryFallbackChars)}`
   }
 }
 

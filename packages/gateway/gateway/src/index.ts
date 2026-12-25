@@ -851,6 +851,13 @@ export class GatewayService extends Service {
       skills: { create_dir: sk.create_dir, auto_load: sk.auto_load, write_approval: sk.write_approval, project_discovery: sk.project_discovery },
       plugins: { enabled: pl.enabled, disabled: pl.disabled },
       terminal: cfg.terminal ?? {},
+      // Read-once-at-boot sections: editing these needs a gateway restart (previously missing → silent no-op).
+      compression: cfg.compression ?? {},
+      fallback: cfg.fallback ?? {},
+      credential_pool: cfg.credential_pool ?? {},
+      self_improve: cfg.self_improve ?? {},
+      approvals: cfg.approvals ?? {},
+      memory: cfg.memory ?? {},
     }
     const out: Record<string, string> = {}
     for (const [k, v] of Object.entries(parts)) out[k] = JSON.stringify(v ?? null)
@@ -993,18 +1000,48 @@ export class GatewayService extends Service {
     const roots = [join(home, 'workspace'), ...(includeCache ? [join(home, 'states', 'cache')] : [])]
     return roots.map((p) => { try { return realpathSync(p) } catch { return resolve(p) } })
   }
+  /** Read-only preview roots: artifacts (workspace / states cache), pastes, and bound workspace project dirs
+   *  (Hermes preview-file-scope allows a project's own files). Writes/deletes stay on artifactAllowedRoots. */
+  private previewAllowedRoots(includeCache: boolean): string[] {
+    const home = this.deapthHome()
+    const raw = [...this.artifactAllowedRoots(includeCache), join(home, 'pastes')]
+    try {
+      const wr = this.workspaceRegistry() as { list?: () => Array<Record<string, unknown>> } | undefined
+      for (const w of wr?.list?.() ?? []) {
+        const dir = typeof w?.projectDir === 'string' && w.projectDir.trim() ? w.projectDir.trim() : ''
+        if (dir) raw.push(dir)
+      }
+    } catch { /* registry unavailable */ }
+    return raw.map((p) => { try { return realpathSync(p) } catch { return resolve(p) } })
+  }
   private artifactPathAllowed(requested: string, includeCache: boolean): { ok: true; real: string } | { ok: false; code: number; error: string } {
     const raw = String(requested ?? '').trim()
     if (!raw || raw.includes('\0')) return { ok: false, code: -32602, error: 'path is required' }
     let real: string
     try { real = realpathSync(resolve(raw)) } catch { return { ok: false, code: -32604, error: 'artifact not found' } }
-    const roots = this.artifactAllowedRoots(includeCache)
+    const roots = includeCache ? this.previewAllowedRoots(true) : this.artifactAllowedRoots(false)
     if (!roots.some((root) => real === root || real.startsWith(root + '/'))) return { ok: false, code: -32602, error: 'artifact path outside allowed roots' }
     return { ok: true, real }
   }
   private artifactMime(path: string): string {
     const ext = path.toLowerCase().split('.').pop() ?? ''
-    const mime: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8', json: 'application/json', mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', svg: 'image/svg+xml' }
+    const mime: Record<string, string> = {
+      png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+      pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8',
+      json: 'application/json', jsonl: 'application/json', csv: 'text/csv; charset=utf-8', tsv: 'text/tab-separated-values; charset=utf-8',
+      yaml: 'text/yaml; charset=utf-8', yml: 'text/yaml; charset=utf-8', toml: 'text/plain; charset=utf-8', ini: 'text/plain; charset=utf-8',
+      log: 'text/plain; charset=utf-8', xml: 'application/xml', html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8',
+      css: 'text/css; charset=utf-8', scss: 'text/plain; charset=utf-8', less: 'text/plain; charset=utf-8',
+      js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', cjs: 'text/javascript; charset=utf-8',
+      ts: 'text/typescript; charset=utf-8', tsx: 'text/typescript; charset=utf-8', jsx: 'text/javascript; charset=utf-8',
+      py: 'text/x-python; charset=utf-8', rb: 'text/plain; charset=utf-8', go: 'text/plain; charset=utf-8', rs: 'text/plain; charset=utf-8',
+      java: 'text/plain; charset=utf-8', kt: 'text/plain; charset=utf-8', swift: 'text/plain; charset=utf-8', c: 'text/plain; charset=utf-8',
+      h: 'text/plain; charset=utf-8', cc: 'text/plain; charset=utf-8', cpp: 'text/plain; charset=utf-8', hpp: 'text/plain; charset=utf-8',
+      cs: 'text/plain; charset=utf-8', php: 'text/plain; charset=utf-8', sh: 'text/x-shellscript; charset=utf-8', bash: 'text/x-shellscript; charset=utf-8',
+      zsh: 'text/x-shellscript; charset=utf-8', sql: 'text/plain; charset=utf-8', vue: 'text/plain; charset=utf-8', svelte: 'text/plain; charset=utf-8',
+      diff: 'text/plain; charset=utf-8', patch: 'text/plain; charset=utf-8', env: 'text/plain; charset=utf-8', lock: 'text/plain; charset=utf-8',
+      mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', svg: 'image/svg+xml',
+    }
     return mime[ext] ?? 'application/octet-stream'
   }
   private artifactEntry(full: string, name?: string): Record<string, unknown> {
@@ -3028,8 +3065,9 @@ export class GatewayService extends Service {
         const sid = String(params.session_id ?? '') || this.currentId() || ''
         const deniedInterrupt = this.clientSubscriptionDenied(req, sid)
         if (deniedInterrupt) { this.respondError(req, -32003, deniedInterrupt); return }
-        this.ctx.agentLoop.interrupt(message, sid || undefined)
-        this.respond(req, { interrupted: true, status: 'interrupted' })
+        if (params.hard === true) this.ctx.agentLoop.hardInterrupt(message, sid || undefined)
+        else this.ctx.agentLoop.interrupt(message, sid || undefined)
+        this.respond(req, { interrupted: true, status: 'interrupted', hard: params.hard === true })
         return
       }
 
@@ -3608,7 +3646,9 @@ export class GatewayService extends Service {
           }
         } catch { /* ignore */ }
         const rawText = String(params.text ?? params.content ?? '')
-        if (!rawText) {
+        const attachCount = (Array.isArray(params.attachments) ? params.attachments.length : 0) + (Array.isArray(params.images) ? params.images.length : 0)
+        // Attachments alone are a valid payload (Hermes: text OR attachments).
+        if (!rawText && attachCount === 0) {
           this.respondError(req, -32602, 'text is required')
           return
         }
@@ -3623,7 +3663,8 @@ export class GatewayService extends Service {
         try {
           const hdr = session.header as unknown as { id: string; title?: string | null }
           if (!hdr.title || !String(hdr.title).trim()) {
-            const firstLine = rawText.replace(/\[Pasted text #\d+: \d+ lines → [^\]]+\]/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
+            const attTitle = Array.isArray(params.attachments) ? params.attachments.map((p) => String(p).split(/[\\/]/).pop() || '').filter(Boolean).join(', ').slice(0, 60) : ''
+            const firstLine = rawText.replace(/\[Pasted text #\d+: \d+ lines → [^\]]+\]/g, ' ').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || attTitle
             if (firstLine) {
               hdr.title = firstLine
               ;(session.header as unknown as Record<string, unknown>).updatedAt = Date.now()
@@ -3785,7 +3826,23 @@ export class GatewayService extends Service {
           turnToken = this.claimSessionTurn(sessionId)
         }
         if (!turnToken) {
-          if (params.queued === true || params.queue === true) {
+          const explicitQueue = params.queued === true || params.queue === true
+          const configured = String((this.readDisplayConfig().display as Record<string, unknown> | undefined)?.busy_input_mode ?? 'steer').toLowerCase()
+          // Attachments cannot ride a steer, so they always queue.
+          const busyMode = explicitQueue ? 'queue' : attachCount > 0 ? 'queue' : configured
+          if (busyMode === 'steer' && rawText.trim()) {
+            const steerQ = this.steerQueues.get(sessionId) ?? []
+            steerQ.push(rawText)
+            this.steerQueues.set(sessionId, steerQ)
+            this.respond(req, { status: 'steered', steered: true, session_id: sessionId, target_session_id: sessionId, target_profile_home: canonicalProfileHome() })
+            return
+          }
+          if (busyMode === 'interrupt') {
+            try { (this.ctx.agentLoop as unknown as { interrupt?: (m?: string, sid?: string) => void })?.interrupt?.(rawText, sessionId) } catch { /* ignore */ }
+            this.respond(req, { status: 'interrupted', steered: false, session_id: sessionId, target_session_id: sessionId, target_profile_home: canonicalProfileHome() })
+            return
+          }
+          if (busyMode === 'queue') {
             const queuedId = admissionKey ?? `adm_${randomBytes(8).toString('hex')}`
             const existing = (this.promptQueues.get(sessionId) ?? []).find((e) => e.admission_id === queuedId)
             if (!existing && !this.enqueuePrompt(sessionId, params, queuedId)) {
@@ -4103,6 +4160,13 @@ export class GatewayService extends Service {
             this.respondError(req, -32603, message)
           }
         } finally {
+          // Steers that arrived after the turn's last checkpoint must not leak into an unrelated future turn:
+          // move them to the prompt queue so drainPromptQueue runs them as the next turn.
+          const leftoverSteer = this.steerQueues.get(sessionId)
+          if (leftoverSteer && leftoverSteer.length) {
+            this.steerQueues.delete(sessionId)
+            for (const txt of leftoverSteer) this.enqueuePrompt(sessionId, { text: txt }, `adm_${randomBytes(8).toString('hex')}`)
+          }
           this.releaseSessionTurn(sessionId, turnToken)
           this.drainPromptQueue(sessionId)
           void this.drainCompletions()
@@ -5489,18 +5553,32 @@ export class GatewayService extends Service {
         if (!raw || raw.includes('\0')) { res.statusCode = 400; res.end('bad path'); return }
         let abs: string
         try { abs = realpathSync(raw) } catch { res.statusCode = 404; res.end('not found'); return }
-        const home = this.deapthHome()
-        const roots = [join(home, 'workspace'), join(home, 'states', 'cache'), join(home, 'pastes')]
-          .map((p) => { try { return realpathSync(p) } catch { return resolve(p) } })
-        if (!roots.some((root) => abs === root || abs.startsWith(root + '/'))) { res.statusCode = 403; res.end('forbidden'); return }
+        const roots = this.previewAllowedRoots(true)
+        if (!roots.some((root) => abs === root || abs.startsWith(root + '/'))) { res.statusCode = 403; res.end('forbidden: path outside allowed preview roots'); return }
         let st
         try { st = statSync(abs) } catch { res.statusCode = 404; res.end('not found'); return }
         if (!st.isFile()) { res.statusCode = 400; res.end('not a file'); return }
         const ext = abs.toLowerCase().split('.').pop() ?? ''
-        const mime: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8', json: 'application/json', mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', svg: 'image/svg+xml' }
-        res.setHeader('Content-Type', mime[ext] ?? 'application/octet-stream')
+        const mime2: Record<string, string> = {
+      png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+      pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8',
+      json: 'application/json', jsonl: 'application/json', csv: 'text/csv; charset=utf-8', tsv: 'text/tab-separated-values; charset=utf-8',
+      yaml: 'text/yaml; charset=utf-8', yml: 'text/yaml; charset=utf-8', toml: 'text/plain; charset=utf-8', ini: 'text/plain; charset=utf-8',
+      log: 'text/plain; charset=utf-8', xml: 'application/xml', html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8',
+      css: 'text/css; charset=utf-8', scss: 'text/plain; charset=utf-8', less: 'text/plain; charset=utf-8',
+      js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', cjs: 'text/javascript; charset=utf-8',
+      ts: 'text/typescript; charset=utf-8', tsx: 'text/typescript; charset=utf-8', jsx: 'text/javascript; charset=utf-8',
+      py: 'text/x-python; charset=utf-8', rb: 'text/plain; charset=utf-8', go: 'text/plain; charset=utf-8', rs: 'text/plain; charset=utf-8',
+      java: 'text/plain; charset=utf-8', kt: 'text/plain; charset=utf-8', swift: 'text/plain; charset=utf-8', c: 'text/plain; charset=utf-8',
+      h: 'text/plain; charset=utf-8', cc: 'text/plain; charset=utf-8', cpp: 'text/plain; charset=utf-8', hpp: 'text/plain; charset=utf-8',
+      cs: 'text/plain; charset=utf-8', php: 'text/plain; charset=utf-8', sh: 'text/x-shellscript; charset=utf-8', bash: 'text/x-shellscript; charset=utf-8',
+      zsh: 'text/x-shellscript; charset=utf-8', sql: 'text/plain; charset=utf-8', vue: 'text/plain; charset=utf-8', svelte: 'text/plain; charset=utf-8',
+      diff: 'text/plain; charset=utf-8', patch: 'text/plain; charset=utf-8', env: 'text/plain; charset=utf-8', lock: 'text/plain; charset=utf-8',
+      mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', svg: 'image/svg+xml',
+    }
+        res.setHeader('Content-Type', mime2[ext] ?? 'application/octet-stream')
         res.setHeader('Content-Length', String(st.size))
-        res.setHeader('Cache-Control', 'private, max-age=60')
+        res.setHeader('Cache-Control', 'no-store')
         if (req.method === 'HEAD') { res.end(); return }
         const stream = createReadStream(abs)
         stream.on('error', () => { try { res.statusCode = 500; res.end('read error') } catch { /* ignore */ } })

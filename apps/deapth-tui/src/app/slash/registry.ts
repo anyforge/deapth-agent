@@ -22,8 +22,6 @@ const EXCLUDED_SLASH_COMMANDS: ReadonlySet<string> = new Set([
   'journey', // learning journey
   'replay',
   'replay-diff',
-  'status', // session.status (unsupported)
-  'save', // session.save / export (unsupported)
   'update', // deapth self-update unsupported
   'rollback'
 ])

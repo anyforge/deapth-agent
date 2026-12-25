@@ -434,10 +434,17 @@ export class RecallToolsService extends Service {
         if (this.writeApproval) {
           const writes = ops.filter(op => String(op?.action ?? '') !== 'read' && String(op?.action ?? '') !== 'list_files')
           if (writes.length) {
-            const approval = (this.ctx as unknown as { approval?: { requestToolApproval?: (tool: string, reason: string, opts: Record<string, unknown>) => Promise<{ approved: boolean; message?: string | null }> } }).approval
+            const approval = (this.ctx as unknown as { approval?: { requestToolApproval?: (tool: string, reason: string, opts: Record<string, unknown>) => Promise<{ approved: boolean; approvalPending?: boolean; requestId?: string; patternKey?: string; message?: string | null }>; waitForApproval?: (sessionKey: string, requestId: string, patternKey: string) => Promise<boolean> } }).approval
             if (approval?.requestToolApproval) {
-              const verdict = await approval.requestToolApproval('skill_manage', `skills.write_approval: modify ${writes.map(x => `${String(x.action)} ${String(x.name ?? x.from ?? '')}`).join(', ').slice(0, 200)}`, { sessionKey: context.sessionId ?? '', ...(context.unattended ? { unattended: context.unattended } : {}) })
-              if (!verdict.approved) return { success: false, message: verdict.message || 'Blocked by skills.write_approval approval gate.' }
+              const sessionKey = context.sessionId ?? ''
+              const verdict = await approval.requestToolApproval('skill_manage', `skills.write_approval: modify ${writes.map(x => `${String(x.action)} ${String(x.name ?? x.from ?? '')}`).join(', ').slice(0, 200)}`, { sessionKey, gateway: true, ...(context.unattended ? { unattended: true, unattendedKind: context.unattended } : {}) })
+              if (verdict.approvalPending) {
+                // Wait for the user's card verdict (previously the gate bailed and the card stayed orphaned).
+                const ok = await approval.waitForApproval?.(sessionKey, verdict.requestId ?? '', verdict.patternKey ?? '')
+                if (!ok) return { success: false, message: 'Blocked: skill write approval was denied or timed out.' }
+              } else if (!verdict.approved) {
+                return { success: false, message: verdict.message || 'Blocked by skills.write_approval approval gate.' }
+              }
             }
           }
         }
