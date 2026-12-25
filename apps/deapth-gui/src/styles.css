@@ -868,3 +868,7 @@ button.profile:hover,button.profile.active{border-color:rgba(255,184,107,.35);ba
 .gcard-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:2px}
 .gcard-btn{height:26px!important;padding:0 11px!important;font-size:11.5px}
 .gcard-btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* sidebar refinement: lighter session indent, robust count pill (no overflow for large counts) */
+.session{padding-left:24px}
+.shead .sn{flex-shrink:0;max-width:54px;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}

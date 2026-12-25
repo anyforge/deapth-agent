@@ -2492,6 +2492,7 @@ export default function App() {
   reloadKeybindsRef.current = () => { void reloadKeybinds() }
   useEffect(() => { if (conn === 'connected') { void loadSidebarOrg(); void reloadKeybinds(); setOsKind(detectOs()) } }, [conn])
 
+  const fmtSn = (n: number): string => { const v = Math.max(0, Math.trunc(Number(n) || 0)); if (v < 1000) return String(v); if (v < 100000) return `${(v / 1000).toFixed(v < 10000 ? 1 : 0).replace(/\.0$/, '')}k`; return '99k+' }
   const kbdHint = (id: string): string => { const a = SHORTCUT_ACTIONS.find((x) => x.id === id); if (!a) return ''; const combos = combosForAction(a, keybindOverrides, osKind); return combos.length ? formatCombo(combos[0]!, osKind) : '' }
   const stepReasoning = async (dir: number) => {
     const order: string[] = [...REASONING_LEVELS]
@@ -2644,7 +2645,7 @@ export default function App() {
             </div>
             <div className="shead list-head">
               <span className="lbl">{T('conversations')}</span>
-              <span className="sn">{topCount}</span>
+              <span className="sn" title={`${topCount} sessions`}>{fmtSn(topCount)}</span>
               <span style={{ flex: 1 }} />
               <button className="head-btn add" title="New group" aria-label="New group" onClick={() => { setCreatingGroup(true); setEditingGroupId(null); setNewGroupName('') }}>＋</button>
               <button className="head-btn" title="Refresh sessions" aria-label="Refresh sessions" onClick={() => void refreshSessions()}>↻</button>
@@ -2654,7 +2655,7 @@ export default function App() {
                 <div className="empty-hint">{(search.trim() || filterPinned || filterWorkspace) ? T('noMatchingSessions') : T('noSessions')}</div>
               )}
               <div className={`shead ${org.collapsed?.pinned ? 'collapsed' : ''}`} onClick={() => updateOrg(d => ({ ...d, collapsed: { ...d.collapsed, pinned: !d.collapsed?.pinned } }))}>
-                <span className="lead">📌</span><span className="sname">{T('pinned')}</span><span className="sn">{pinnedList.length}</span>
+                <span className="lead">📌</span><span className="sname">{T('pinned')}</span><span className="sn" title={`${pinnedList.length} sessions`}>{fmtSn(pinnedList.length)}</span>
               </div>
               {!org.collapsed?.pinned && (
                 <div className={`dropzone ${dragOverZone === 'pinned' ? 'pin-over' : ''}`}
@@ -2695,7 +2696,7 @@ export default function App() {
                     }}>
                     <span className="lead"><span className="gdot" style={{ background: g.color }} /></span>
                     <span className="sname">{g.name}</span>
-                    <span className="sn">{groupViews.find(v => v.g.id === g.id)?.all.length ?? list.length}</span>
+                    <span className="sn" title={`${groupViews.find(v => v.g.id === g.id)?.all.length ?? list.length} sessions`}>{fmtSn(groupViews.find(v => v.g.id === g.id)?.all.length ?? list.length)}</span>
                     <span className="gact">
                       <button title="Edit group" onClick={e => { e.stopPropagation(); setEditingGroupId(g.id); setEditGroupName(g.name); setEditGroupColor(GROUP_COLORS.includes(g.color) ? g.color : '#5e8bff'); setCreatingGroup(false) }}>✎</button>
                       <button title="Delete group" onClick={e => { e.stopPropagation(); deleteGroup(g.id) }}>×</button>
@@ -2732,7 +2733,7 @@ export default function App() {
               {!filterPinned && (
                 <>
                   <div className={`shead ${org.collapsed?.conversations ? 'collapsed' : ''}`} onClick={() => updateOrg(d => ({ ...d, collapsed: { ...d.collapsed, conversations: !d.collapsed?.conversations } }))}>
-                    <span className="lead"><ChatIcon /></span><span className="sname">{T('conversations')}</span><span className="sn">{regularList.length}</span>
+                    <span className="lead"><ChatIcon /></span><span className="sname">{T('conversations')}</span><span className="sn" title={`${regularList.length} sessions`}>{fmtSn(regularList.length)}</span>
                   </div>
                   {!org.collapsed?.conversations && (
                     <div className={`dropzone ${dragOverZone === 'conv' ? 'over' : ''}`}
