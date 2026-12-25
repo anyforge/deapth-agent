@@ -2570,7 +2570,6 @@ export default function App() {
       onDragStart={(e) => { setDragSessionId(s.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id) }}
       onDragEnd={() => { setDragSessionId(null); setDragOverZone(null) }}
       onClick={() => { if (!editingId) void openSession(s.id) }}>
-      <span className="s-ic" title="Session"><ChatIcon /></span>
       <div className="s-main">
         {editingId === s.id ? <input className="rename-input" value={editTitle} autoFocus onClick={e => e.stopPropagation()} onChange={e => setEditTitle(e.target.value)} onBlur={() => void renameSession(s.id)} onKeyDown={e => { if (e.key === 'Enter') void renameSession(s.id); if (e.key === 'Escape') setEditingId(null) }} /> : <div className="session-title" title={s.title || 'New session'} onDoubleClick={e => { e.stopPropagation(); setEditingId(s.id); setEditTitle(s.title || 'New session') }}>{s.title || 'New session'}</div>}
         <div className="session-time" title={`${s.updated_at && s.started_at && s.updated_at !== s.started_at ? `Updated ${fmtSessionTime(s.updated_at)} · Started ${fmtSessionTime(s.started_at)}` : `Started ${fmtSessionTime(s.started_at ?? s.updated_at)}`}`}>{fmtSessionTime(s.updated_at ?? s.started_at)}</div>
@@ -2663,7 +2662,7 @@ export default function App() {
                 <div className="empty-hint">{(search.trim() || filterPinned || filterWorkspace) ? T('noMatchingSessions') : T('noSessions')}</div>
               )}
               <div className={`shead ${org.collapsed?.pinned ? 'collapsed' : ''}`} onClick={() => updateOrg(d => ({ ...d, collapsed: { ...d.collapsed, pinned: !d.collapsed?.pinned } }))}>
-                <span className="caret">▾</span><span className="lead">📌</span><span className="sname">{T('pinned')}</span><span className="sn">{pinnedList.length}</span>
+                <span className="lead">📌</span><span className="sname">{T('pinned')}</span><span className="sn">{pinnedList.length}</span>
               </div>
               {!org.collapsed?.pinned && (
                 <div className={`dropzone ${dragOverZone === 'pinned' ? 'pin-over' : ''}`}
@@ -2684,7 +2683,6 @@ export default function App() {
                       if (dragSessionId) { e.preventDefault(); setDragOverZone(null); moveSessionToOrg(dragSessionId, g.id); setDragSessionId(null); return }
                       if (dragGroupId && dragGroupId !== g.id) { e.preventDefault(); reorderGroup(dragGroupId, g.id); setDragGroupId(null) }
                     }}>
-                    <span className="caret">▾</span>
                     <span className="lead"><span className="gdot" style={{ background: g.color }} /></span>
                     <span className="sname">{g.name}</span>
                     <span className="sn">{groupViews.find(v => v.g.id === g.id)?.all.length ?? list.length}</span>
@@ -2714,7 +2712,7 @@ export default function App() {
               {!filterPinned && (
                 <>
                   <div className={`shead ${org.collapsed?.conversations ? 'collapsed' : ''}`} onClick={() => updateOrg(d => ({ ...d, collapsed: { ...d.collapsed, conversations: !d.collapsed?.conversations } }))}>
-                    <span className="caret">▾</span><span className="lead"><ChatIcon /></span><span className="sname">{T('conversations')}</span><span className="sn">{regularList.length}</span>
+                    <span className="lead"><ChatIcon /></span><span className="sname">{T('conversations')}</span><span className="sn">{regularList.length}</span>
                   </div>
                   {!org.collapsed?.conversations && (
                     <div className={`dropzone ${dragOverZone === 'conv' ? 'over' : ''}`}
