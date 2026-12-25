@@ -60,6 +60,8 @@ export interface StartWsOptions {
   onReject?: (reason: string) => void
   /** Ordinary non-upgrade HTTP requests (e.g. the /artifact media channel); returns 404 when unset. */
   httpHandler?: (req: IncomingMessage, res: ServerResponse) => void
+  /** HTTP CONNECT tunnel handler (preview proxy raw TCP bridge); return true when it handled the socket. */
+  connectHandler?: (req: IncomingMessage, socket: Socket, head: Buffer) => boolean
   /** Full binary frame (opcode 2) callback. */
   onBinary?: (socket: WsSocket, data: Buffer) => void
 }
@@ -278,6 +280,15 @@ export function startWsServer(options: StartWsOptions): Promise<GatewayWsHandle>
     ? createHttpsServer({ cert: options.tls.cert, key: options.tls.key }, onRequest)
     : createServer(onRequest)
   const upgradedSockets = new Set<Socket>()
+
+  // HTTP CONNECT: raw TCP tunnel for the preview bridge (browser-origin loopback forward against a remote gateway).
+  server.on('connect', (req: IncomingMessage, socket: Socket, head: Buffer) => {
+    if (options.connectHandler) {
+      try { if (options.connectHandler(req, socket, head)) return } catch { /* fall through */ }
+    }
+    try { socket.write('HTTP/1.1 405 Method Not Allowed\r\nConnection: close\r\n\r\n') } catch { /* ignore */ }
+    socket.destroy()
+  })
 
   server.on('upgrade', (req: IncomingMessage, socket: Socket) => {
     const url = req.url ?? ''

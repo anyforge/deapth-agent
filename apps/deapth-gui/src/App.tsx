@@ -506,6 +506,9 @@ export default function App() {
   const [artifactErr, setArtifactErr] = useState('')
   const [preview, setPreview] = useState<{ name: string; path: string; kind: 'text' | 'image' | 'html' | 'pdf' | 'svg' | 'none'; content: string; error?: string; mime?: string } | null>(null)
   const previewB64Ref = useRef<string>('')
+  const gatewayInfoRef = useRef<{ remote: boolean; httpOrigin: string }>({ remote: false, httpOrigin: '' })
+  const previewReachCacheRef = useRef<Record<string, string>>({})
+  const previewBridgeBasesRef = useRef<Set<string>>(new Set())
   const [showSettings, setShowSettings] = useState(false)
   const [wbSearch, setWbSearch] = useState('')
   const [wbBounds, setWbBounds] = useState<WbBounds>(() => loadWbBounds())
@@ -1038,6 +1041,38 @@ export default function App() {
   const previewRestoringRef = useRef(false)
   const shownErrorRef = useRef('')
   const bootedRef = useRef(false)
+  /** Loopback reach (Hermes preview-reach): against a REMOTE gateway, localhost:PORT names the gateway host's loopback.
+   *  Ask the gateway for a preview lease and open a local tunnel (Electron main) so the preview loads as if local. */
+  const reachablePreviewUrl = async (rawUrl: string): Promise<string> => {
+    const cached = previewReachCacheRef.current[rawUrl]
+    if (cached) {
+      // Lease refresh: the gateway extends the lease whenever the same target is requested again.
+      if (gatewayInfoRef.current.remote && cached !== rawUrl) void gw.rpc('preview.reach', { url: rawUrl }).catch(() => { /* ignore */ })
+      return cached
+    }
+    const g = gatewayInfoRef.current
+    if (g.remote) {
+      try {
+        const u = new URL(rawUrl)
+        const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+        if (['localhost', '127.0.0.1', '::1', '0.0.0.0'].includes(host)) {
+          if (previewBridgeBasesRef.current.has(`${u.protocol}//${u.host}`)) return rawUrl
+          const r = await gw.rpc<{ lease?: string }>('preview.reach', { url: rawUrl })
+          if (r?.lease) {
+            const b = await window.deapthDesktop?.startPreviewBridge?.({ origin: g.httpOrigin, lease: r.lease })
+            if (b?.ok && b.url) {
+              previewBridgeBasesRef.current.add(b.url)
+              const out = `${b.url}${u.pathname}${u.search}${u.hash}`
+              previewReachCacheRef.current[rawUrl] = out
+              return out
+            }
+          }
+        }
+      } catch { /* fall through to the original URL */ }
+    }
+    previewReachCacheRef.current[rawUrl] = rawUrl
+    return rawUrl
+  }
   const openPreviewUrl = (rawUrl: string) => {
     let u = rawUrl.trim(); if (!u) return
     if (!/^https?:\/\//i.test(u)) u = `http://${u}`
@@ -1061,7 +1096,10 @@ export default function App() {
       for (const u of candidates.slice(0, 5)) {
         let reachable = false
         try {
-          if (window.deapthDesktop?.probeUrl) {
+          if (gatewayInfoRef.current.remote) {
+            const pr = await gw.rpc<{ ok?: boolean }>('preview.probe', { url: u }).catch(() => ({ ok: false }))
+            reachable = Boolean(pr?.ok)
+          } else if (window.deapthDesktop?.probeUrl) {
             const pr = await window.deapthDesktop.probeUrl(u)
             reachable = Boolean(pr?.ok)
           } else {
@@ -1262,6 +1300,12 @@ export default function App() {
       if (info) { setVersion(info.version); document.documentElement.dataset.platform = info.platform || '' }
       const g = await window.deapthDesktop?.getGatewayGrant()
       if (!g?.ok || !g.grant) throw new Error(g?.error || 'no gateway grant (preload unavailable outside Electron)')
+      try {
+        const gu = new URL(String((g.grant as unknown as { url?: string }).url ?? ''))
+        const isLoop = ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(gu.hostname)
+        gatewayInfoRef.current = { remote: !isLoop, httpOrigin: `${gu.protocol === 'wss:' ? 'https:' : 'http:'}//${gu.host}` }
+        previewReachCacheRef.current = {}
+      } catch { gatewayInfoRef.current = { remote: false, httpOrigin: '' } }
       await gw.connect(g.grant)
       gw.onEvent = handleEvent
       gw.onClose = () => { setConn('error'); setConnError('gateway connection closed'); if (reconnectTimerRef.current === null) { const attempt = ++reconnectAttemptRef.current; const delay = Math.min(15000, 500 * 2 ** Math.min(5, attempt - 1)); reconnectTimerRef.current = window.setTimeout(() => { reconnectTimerRef.current = null; void connect() }, delay) } }
@@ -2184,15 +2228,21 @@ export default function App() {
       if (rect.width < 4 || rect.height < 4) return
       const maxW = browserViewport === 'mobile' ? 430 : browserViewport === 'tablet' ? 760 : rect.width
       const w = Math.min(rect.width, maxW); const x = rect.left + (rect.width - w) / 2
-      void window.deapthDesktop?.browserShow({ url: browserUrl, bounds: { x, y: rect.top, width: w, height: rect.height } }).then(r => { if (r && !r.ok && alive) setBrowserError(r.error || 'browser error') })
+      const targetUrl = previewReachCacheRef.current[browserUrl] || browserUrl
+      void window.deapthDesktop?.browserShow({ url: targetUrl, bounds: { x, y: rect.top, width: w, height: rect.height } }).then(r => { if (r && !r.ok && alive) setBrowserError(r.error || 'browser error') })
     }
-    send()
-    const ro = new ResizeObserver(send); ro.observe(host)
+    if (previewReachCacheRef.current[browserUrl]) { send() } else {
+      void reachablePreviewUrl(browserUrl).then(() => { if (alive) send() })
+    }
+    const ro = new ResizeObserver(() => { if (alive && previewReachCacheRef.current[browserUrl]) send() }); ro.observe(host)
     const off = window.deapthDesktop?.onBrowserEvent(ev => {
       if (ev.type === 'start') setBrowserLoading(true)
       if (ev.type === 'stop') { setBrowserLoading(false) }
       if (ev.type === 'title' && ev.title) setBrowserTitle(ev.title)
-      if (ev.url && ev.type !== 'fail') { setBrowserUrl(ev.url); setBrowserInput(ev.url) }
+      if (ev.url && ev.type !== 'fail') {
+        const bridged = [...previewBridgeBasesRef.current].some((b) => ev.url!.startsWith(b))
+        if (!bridged) { setBrowserUrl(ev.url); setBrowserInput(ev.url) }
+      }
       if (ev.type === 'fail') { setBrowserLoading(false); setBrowserError(`${ev.desc || 'load failed'} (${ev.code ?? ''})`) }
     })
     return () => { alive = false; ro.disconnect(); off?.(); void window.deapthDesktop?.browserHide() }

@@ -12,6 +12,7 @@ interface Window {
     restartGateway: () => Promise<{ ok: boolean; stopped?: boolean; pid?: number; error?: string }>
     artifactFetch: (path: string) => Promise<{ ok: boolean; mime?: string; base64?: string; error?: string }>
     probeUrl?: (url: string) => Promise<{ ok: boolean; status?: number }>
+    startPreviewBridge?: (input: { origin: string; lease: string }) => Promise<{ ok: boolean; url?: string; error?: string }>
     importTheme: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; theme?: { id: string; name: string; tokens: Record<string, string> } }>
     exportTheme: (theme: { id?: string; name?: string; tokens?: Record<string, string> }) => Promise<{ ok: boolean; canceled?: boolean; path?: string; error?: string }>
     listUiPlugins: () => Promise<{ ok: boolean; error?: string; plugins: Array<{ key: string; id: string; name: string; version?: string; description?: string; permissions?: string[]; contributes?: Record<string, unknown>; hasEntry?: boolean; path?: string }> }>

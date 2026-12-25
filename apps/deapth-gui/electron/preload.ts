@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('deapthDesktop', {
   activateConnection: (id: string | null) => ipcRenderer.invoke('deapth:connections-activate', id),
   artifactFetch: (path: string) => ipcRenderer.invoke('deapth:artifact-fetch', path),
   probeUrl: (url: string) => ipcRenderer.invoke('deapth:probe-url', url) as Promise<{ ok: boolean; status?: number }>,
+  startPreviewBridge: (input: { origin: string; lease: string }) => ipcRenderer.invoke('deapth:preview-bridge', input) as Promise<{ ok: boolean; url?: string; error?: string }>,
   importTheme: () => ipcRenderer.invoke('deapth:import-theme'),
   exportTheme: (theme: any) => ipcRenderer.invoke('deapth:export-theme', theme),
   listUiPlugins: () => ipcRenderer.invoke('deapth:ui-plugins-list'),

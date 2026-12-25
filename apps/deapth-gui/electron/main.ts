@@ -3,6 +3,8 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync, writeFile } from 'node:fs'
 import { ensureGatewayGrant as ensureRemoteGrant, currentGrant, type RemoteGatewayInput } from './gateway-host'
 import { join } from 'node:path'
+import { createServer as createNetServer, connect as netConnect } from 'node:net'
+import { connect as tlsConnect } from 'node:tls'
 import { homedir } from 'node:os'
 import { ensureGatewayGrant, restartGatewayHost, stopGatewayHost } from './gateway-host'
 import { ensureRuntimePath } from '@deapth/shared/runtime-env'
@@ -11,6 +13,7 @@ process.env.DEAPTH_APP_VERSION = app.getVersion()
 ensureRuntimePath()
 
 let win: BrowserWindow | null = null
+const previewBridges = new Map<string, { server: ReturnType<typeof createNetServer>; port: number }>()
 interface SavedConnection { id: string; name: string; kind: 'remote'; url: string; ticketEnc: string; createdAt: number; version?: string }
 function connFile(): string { return join(app.getPath('userData'), 'connections.json') }
 function loadConnections(): { activeId: string | null; connections: SavedConnection[] } {
@@ -217,6 +220,64 @@ app.whenReady().then(() => {
       if (r.canceled || !r.filePath) return { ok: false, canceled: true }
       await new Promise<void>((resolve, reject) => writeFile(r.filePath!, JSON.stringify({ id: theme?.id || 'custom', name: theme?.name || 'Custom', tokens: theme?.tokens || {} }, null, 2) + '\n', 'utf8', e => e ? reject(e) : resolve()))
       return { ok: true, path: r.filePath }
+    } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) } }
+  })
+  // Preview bridge: local loopback TCP listener that tunnels raw bytes (HTTP + WebSocket/HMR) through the gateway's
+  // CONNECT /preview-proxy/<lease>/ endpoint, so a REMOTE gateway's localhost:PORT dev server opens as if it ran here.
+  ipcMain.handle('deapth:preview-bridge', async (_e, input: { origin?: string; lease?: string }) => {
+    try {
+      const origin = new URL(String(input?.origin ?? ''))
+      if (origin.protocol !== 'https:' && origin.protocol !== 'http:') return { ok: false, error: 'bad gateway origin' }
+      const lease = String(input?.lease ?? '').replace(/[^A-Za-z0-9_-]/g, '')
+      if (!lease) return { ok: false, error: 'missing preview lease' }
+      const key = `${origin.origin}|${lease}`
+      const existing = previewBridges.get(key)
+      if (existing) return { ok: true, url: `http://127.0.0.1:${existing.port}` }
+      const useTls = origin.protocol === 'https:'
+      const upstreamHost = origin.hostname
+      const upstreamPort = Number(origin.port || (useTls ? 443 : 80))
+      const server = createNetServer((client) => {
+        let upstream: ReturnType<typeof netConnect> | ReturnType<typeof tlsConnect>
+        try {
+          upstream = useTls
+            ? tlsConnect({ host: upstreamHost, port: upstreamPort, servername: upstreamHost })
+            : netConnect({ host: upstreamHost, port: upstreamPort })
+        } catch { client.destroy(); return }
+        let settled = false
+        let buf: Buffer = Buffer.alloc(0)
+        const fail = () => { try { client.destroy() } catch { /* ignore */ } try { upstream.destroy() } catch { /* ignore */ } }
+        const onData = (chunk: Buffer) => {
+          buf = Buffer.concat([buf, chunk])
+          const idx = buf.indexOf('\r\n\r\n')
+          if (idx < 0) { if (buf.length > 16384) fail(); return }
+          const head = buf.subarray(0, idx).toString('latin1')
+          const rest = buf.subarray(idx + 4)
+          if (!/^HTTP\/1\.[01] 200/.test(head)) { fail(); return }
+          settled = true
+          upstream.removeListener('data', onData)
+          if (rest.length) { try { client.write(rest) } catch { /* ignore */ } }
+          upstream.on('data', (c: Buffer) => { try { client.write(c) } catch { /* ignore */ } })
+          client.on('data', (c: Buffer) => { try { upstream.write(c) } catch { /* ignore */ } })
+          client.resume()
+        }
+        upstream.on('data', onData)
+        const sendConnect = () => {
+          try { upstream.write(`CONNECT /preview-proxy/${lease}/ HTTP/1.1\r\nHost: ${origin.host}\r\n\r\n`) } catch { fail() }
+        }
+        if (useTls) (upstream as ReturnType<typeof tlsConnect>).once('secureConnect', sendConnect)
+        else (upstream as ReturnType<typeof netConnect>).once('connect', sendConnect)
+        upstream.on('error', fail)
+        upstream.on('close', () => { if (!settled) fail() })
+        client.on('error', () => { try { upstream.destroy() } catch { /* ignore */ } })
+        client.on('close', () => { try { upstream.destroy() } catch { /* ignore */ } })
+        client.pause()
+      })
+      await new Promise<void>((resolveListen, rejectListen) => { server.once('error', rejectListen); server.listen(0, '127.0.0.1', () => resolveListen()) })
+      const addr = server.address()
+      const port = typeof addr === 'object' && addr ? addr.port : 0
+      if (!port) return { ok: false, error: 'bridge listener failed' }
+      previewBridges.set(key, { server, port })
+      return { ok: true, url: `http://127.0.0.1:${port}` }
     } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) } }
   })
   // Reachability probe for auto-preview (runs in main, no CORS restrictions; any HTTP response counts as listening).
@@ -447,4 +508,4 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
 })
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
-app.on('before-quit', () => { try { if (previewView && !previewView.webContents.isDestroyed()) previewView.webContents.close() } catch { /* ignore */ } stopGatewayHost() })
+app.on('before-quit', () => { try { if (previewView && !previewView.webContents.isDestroyed()) previewView.webContents.close() } catch { /* ignore */ } for (const b of previewBridges.values()) { try { b.server.close() } catch { /* ignore */ } } previewBridges.clear(); stopGatewayHost() })

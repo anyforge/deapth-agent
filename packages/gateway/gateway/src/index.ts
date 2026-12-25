@@ -29,6 +29,9 @@ import { parse as parseYaml, parseDocument } from 'yaml'
 import { createHash, randomBytes } from 'node:crypto'
 import { exec as execCb } from 'node:child_process'
 import { isAbsolute, basename, dirname, join, resolve, sep } from 'node:path'
+import { connect as netConnect, type Socket } from 'node:net'
+import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
+import { request as httpsRequest } from 'node:https'
 import { homedir } from 'node:os'
 import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
@@ -1044,6 +1047,95 @@ export class GatewayService extends Service {
       return match
     })
     return blocks.length ? `${cleaned.trimEnd()}\n\n${blocks.join('\n\n')}` : cleaned
+  }
+
+  // ---- Preview bridge: loopback reach for a REMOTE gateway (browser-origin preview) ----
+  // A preview URL like http://localhost:5173 names the gateway host's loopback, not the viewer's. The client asks
+  // for a short-lived lease, then tunnels raw TCP (HTTP + WebSocket/HMR) through CONNECT /preview-proxy/<lease>/.
+  private previewLeases = new Map<string, { port: number; expiresAt: number; createdAt: number; scheme: 'http' | 'https' }>()
+  private previewLeaseByTarget = new Map<string, string>()
+
+  private prunePreviewLeases(now = Date.now()): void {
+    for (const [token, lease] of this.previewLeases) {
+      if (lease.expiresAt <= now) {
+        this.previewLeases.delete(token)
+        for (const [k, v] of this.previewLeaseByTarget) if (v === token) this.previewLeaseByTarget.delete(k)
+      }
+    }
+  }
+
+  /** Parse a loopback http(s) URL for the preview bridge; null for non-loopback / bad schemes. */
+  private previewLoopbackTarget(rawUrl: string): { port: number; scheme: 'http' | 'https'; path: string } | null {
+    try {
+      const u = new URL(String(rawUrl))
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
+      const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+      if (!['127.0.0.1', 'localhost', '::1', '0.0.0.0'].includes(host)) return null
+      const port = Number(u.port || (u.protocol === 'https:' ? 443 : 80))
+      if (!Number.isInteger(port) || port < 1 || port > 65535) return null
+      return { port, scheme: u.protocol === 'https:' ? 'https' : 'http', path: `${u.pathname || '/'}${u.search}` }
+    } catch { return null }
+  }
+
+  /** Raw TCP tunnel: CONNECT /preview-proxy/<lease>/ → 127.0.0.1:<lease.port> (carries HTTP, WebSocket/HMR, anything). */
+  private handlePreviewConnect(req: IncomingMessage, socket: Socket, head: Buffer): boolean {
+    const pathname = (req.url ?? '').split('?')[0] ?? ''
+    const m = pathname.match(/^\/preview-proxy\/([A-Za-z0-9_-]+)(?:\/|$)/)
+    if (!m) return false
+    const lease = this.previewLeases.get(m[1]!)
+    if (!lease || lease.expiresAt <= Date.now()) {
+      try { socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n') } catch { /* ignore */ }
+      socket.destroy()
+      return true
+    }
+    const upstream = netConnect({ port: lease.port, host: '127.0.0.1' })
+    let ready = false
+    upstream.once('connect', () => {
+      ready = true
+      try { socket.write('HTTP/1.1 200 Connection Established\r\n\r\n') } catch { upstream.destroy(); socket.destroy(); return }
+      if (head && head.length) upstream.write(head)
+      socket.pipe(upstream)
+      upstream.pipe(socket)
+    })
+    const fail = () => {
+      try { if (!ready) socket.write('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n') } catch { /* ignore */ }
+      try { socket.destroy() } catch { /* ignore */ }
+      try { upstream.destroy() } catch { /* ignore */ }
+    }
+    upstream.on('error', fail)
+    socket.on('error', () => { try { upstream.destroy() } catch { /* ignore */ } })
+    socket.on('close', () => { try { upstream.destroy() } catch { /* ignore */ } })
+    return true
+  }
+
+  /** Plain HTTP proxy for the same lease (curl/debug + direct http preview clients). */
+  private handlePreviewProxyHttp(req: IncomingMessage, res: ServerResponse, u: URL): boolean {
+    const m = u.pathname.match(/^\/preview-proxy\/([A-Za-z0-9_-]+)(\/.*)?$/)
+    if (!m) return false
+    const token = m[1]!
+    const lease = this.previewLeases.get(token)
+    if (!lease || lease.expiresAt <= Date.now()) {
+      res.writeHead(401, { 'Content-Type': 'text/plain' })
+      res.end('preview lease expired or invalid')
+      return true
+    }
+    const targetPath = `${m[2] || '/'}${u.search}`
+    const headers: Record<string, unknown> = { ...req.headers }
+    delete headers.host
+    headers.host = `127.0.0.1:${lease.port}`
+    const mod = lease.scheme === 'https' ? httpsRequest : httpRequest
+    const upstream = mod({ host: '127.0.0.1', port: lease.port, path: targetPath, method: req.method, headers: headers as never, ...(lease.scheme === 'https' ? { rejectUnauthorized: false } as never : {}) }, (ur) => {
+      const outHeaders = { ...ur.headers }
+      if (typeof outHeaders.location === 'string') {
+        outHeaders.location = outHeaders.location.replace(new RegExp(`^https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\]):${lease.port}`), `/preview-proxy/${token}`)
+      }
+      res.writeHead(ur.statusCode ?? 502, outHeaders)
+      ur.pipe(res)
+    })
+    upstream.on('error', () => { try { res.writeHead(502, { 'Content-Type': 'text/plain' }); res.end(`preview target unreachable (127.0.0.1:${lease.port})`) } catch { /* ignore */ } })
+    req.on('aborted', () => upstream.destroy())
+    req.pipe(upstream)
+    return true
   }
 
   private previewAllowedRoots(includeCache: boolean): string[] {
@@ -5523,6 +5615,41 @@ export class GatewayService extends Service {
         return
       }
 
+      case 'preview.reach': {
+        const t = this.previewLoopbackTarget(String(params.url ?? ''))
+        if (!t) { this.respondError(req, -32602, 'only loopback http(s) urls can be bridged'); return }
+        this.prunePreviewLeases()
+        const targetKey = `${t.scheme}://127.0.0.1:${t.port}`
+        let token = this.previewLeaseByTarget.get(targetKey)
+        let lease = token ? this.previewLeases.get(token) : undefined
+        if (!token || !lease) {
+          token = randomBytes(24).toString('base64url')
+          lease = { port: t.port, expiresAt: 0, createdAt: Date.now(), scheme: t.scheme }
+          this.previewLeases.set(token, lease)
+          if (this.previewLeaseByTarget.size > 64) { const [firstKey] = this.previewLeaseByTarget.keys(); if (firstKey) this.previewLeaseByTarget.delete(firstKey) }
+          this.previewLeaseByTarget.set(targetKey, token)
+        }
+        // 30-minute lease, refreshed whenever the client asks again for the same target.
+        lease.expiresAt = Date.now() + 30 * 60 * 1000
+        this.respond(req, { ok: true, lease: token, port: t.port, scheme: t.scheme, base_path: `/preview-proxy/${token}/`, expires_at: lease.expiresAt })
+        return
+      }
+      case 'preview.probe': {
+        const t = this.previewLoopbackTarget(String(params.url ?? ''))
+        if (!t) { this.respond(req, { ok: false, error: 'only loopback http(s) urls are probeable' }); return }
+        const ok = await new Promise<boolean>((resolveProbe) => {
+          let done = false
+          const fin = (v: boolean) => { if (!done) { done = true; resolveProbe(v) } }
+          const mod = t.scheme === 'https' ? httpsRequest : httpRequest
+          const pr = mod({ host: '127.0.0.1', port: t.port, path: t.path, method: 'GET', timeout: 1500, ...(t.scheme === 'https' ? { rejectUnauthorized: false } as never : {}) }, (resp) => { resp.resume(); fin(true); try { pr.destroy() } catch { /* ignore */ } })
+          pr.on('timeout', () => { try { pr.destroy() } catch { /* ignore */ } fin(false) })
+          pr.on('error', () => fin(false))
+          pr.end()
+        })
+        this.respond(req, { ok })
+        return
+      }
+
       default: {
         const extra = await handleExtraRpc(
           {
@@ -5625,9 +5752,11 @@ export class GatewayService extends Service {
         return false
       },
       ...(tls ? { tls } : {}),
+      connectHandler: (req, socket, head) => this.handlePreviewConnect(req, socket, head),
       // P0-12 minimal media channel: GET /artifact?path=<abs>, ticket auth + only real files under workspace/states cache are allowed.
       httpHandler: (req, res) => {
         const u = new URL(req.url ?? '/', 'http://127.0.0.1')
+        if (u.pathname.startsWith('/preview-proxy/')) { if (this.handlePreviewProxyHttp(req, res, u)) return }
         if (u.pathname !== '/artifact') { res.statusCode = 404; res.end('not found'); return }
         if (req.method !== 'GET' && req.method !== 'HEAD') { res.statusCode = 405; res.end('method not allowed'); return }
         const provided = String(req.headers['x-deapth-ticket'] ?? u.searchParams.get('ticket') ?? '')
