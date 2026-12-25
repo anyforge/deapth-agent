@@ -33,7 +33,7 @@ import { homedir } from 'node:os'
 import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { promisify } from 'node:util'
-import { wireReasoningEffort } from '@deapth/llm'
+import { wireReasoningEffort, modelSupportsVision } from '@deapth/llm'
 import { appLogger } from '@deapth/shared/logging'
 import { getCuaDriverStatus, installCuaDriverFromRepo } from '@deapth/shared/computer-use'
 
@@ -941,7 +941,8 @@ export class GatewayService extends Service {
       let vision: { provider: string; model: string; base_url: string; api_key: string } | null = null
       const mkVis = (slug: string, p: any, m: string, baseOverride?: string, keyOverride?: string) => ({ provider: slug, model: m, base_url: String(baseOverride ?? p?.base_url ?? full.model?.base_url ?? '').trim(), api_key: String(keyOverride ?? p?.api_key ?? (p?.key_env ? process.env[String(p.key_env)] : '') ?? '').trim() })
       const activeVision = typeof full.model?.vision === 'boolean' ? full.model.vision : undefined
-      if (activeVision !== false && activeModel) vision = mkVis(provider || 'default', pconf, activeModel, baseUrl, apiKey)
+      const capsActiveVision = pconf?.model_capabilities?.[activeModel]?.vision
+      if (activeModel && modelSupportsVision(activeModel, typeof activeVision === 'boolean' ? activeVision : (typeof capsActiveVision === 'boolean' ? capsActiveVision : undefined))) vision = mkVis(provider || 'default', pconf, activeModel, baseUrl, apiKey)
       if (!vision) {
         const candidates: Array<[string, any]> = [[provider || 'default', pconf], ...Object.entries((full.model_providers ?? {}) as Record<string, any>)]
         outer: for (const [slug, pc] of candidates) {
@@ -968,7 +969,7 @@ export class GatewayService extends Service {
         } else { delete process.env.DEAPTH_TTS_BASE_URL; delete process.env.DEAPTH_TTS_MODEL; delete process.env.DEAPTH_TTS_VOICE; delete process.env.DEAPTH_TTS_API_KEY }
       } catch { /* ignore */ }
       try {
-        process.env.DEAPTH_MODEL_VISION = activeVision !== false ? '1' : '0'
+        process.env.DEAPTH_MODEL_VISION = modelSupportsVision(activeModel, activeVision) ? '1' : '0'
         if (vision) { process.env.DEAPTH_VISION_MODEL = vision.model; if (vision.base_url) process.env.DEAPTH_VISION_BASE_URL = vision.base_url; if (vision.api_key) process.env.DEAPTH_VISION_API_KEY = vision.api_key }
         else { delete process.env.DEAPTH_VISION_MODEL; delete process.env.DEAPTH_VISION_BASE_URL; delete process.env.DEAPTH_VISION_API_KEY }
       } catch { /* ignore */ }

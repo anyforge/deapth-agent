@@ -1,0 +1,20 @@
+{
+  "name": "@deapth/llm-native",
+  "version": "1.0.4",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.128",
+    "@ai-sdk/google": "^4.0.149",
+    "@deapth/llm": "workspace:~",
+    "ai": "^7.0.105"
+  }
+}

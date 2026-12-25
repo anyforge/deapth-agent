@@ -29,7 +29,9 @@ model:
   provider: "default"        # provider name, routing to a registered adapter
   model: "gpt-4o-mini"       # model name; Hermes-compatible key `default` is a synonym
   # default: "gpt-4o-mini"   # compatibility alias (synonym of model)
-  base_url: ""               # OpenAI-compatible endpoint (empty = official)
+  base_url: ""               # endpoint (OpenAI-compatible, or Anthropic / Gemini root — see api_mode)
+  api_mode: "auto"           # wire protocol: auto | openai | anthropic | gemini. auto detects from provider / base_url: api.anthropic.com -> Anthropic Messages API; generativelanguage.googleapis.com / aiplatform.googleapis.com -> Gemini API; anything else (incl. LiteLLM / gateways that translate to OpenAI format) -> OpenAI chat completions
+  # vision: true             # model accepts image input (image parts + vision tools); omit to auto-detect from the model name and model_capabilities
   api_key: ""                # inline credential (prefer .env + key_env)
   shared_credentials_from: [] # explicit opt-in: borrow model credentials from other profiles (they must grant credentials.share_with)
   key_env: "DEAPTH_MODEL_API_KEY" # env var name holding the credential

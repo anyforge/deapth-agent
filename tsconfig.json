@@ -50,6 +50,9 @@
       "path": "packages/llm/llm-openai"
     },
     {
+      "path": "packages/llm/llm-native"
+    },
+    {
       "path": "packages/core/tools"
     },
     {

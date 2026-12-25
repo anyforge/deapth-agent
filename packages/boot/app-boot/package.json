@@ -28,6 +28,7 @@
     "@deapth/gateway": "workspace:~",
     "@deapth/i18n": "workspace:~",
     "@deapth/llm": "workspace:~",
+    "@deapth/llm-native": "workspace:~",
     "@deapth/llm-openai": "workspace:~",
     "@deapth/mcp": "workspace:~",
     "@deapth/memory": "workspace:~",

@@ -14,6 +14,8 @@ import { Context, Service } from '@deapth/cordis'
 
 /** A conversation message. */
 export * from './reasoning.ts'
+export * from './wire-policy.ts'
+export * from './vision-fallback.ts'
 
 export interface ImageAttachment {
   /** Local file path or http(s) URL; data takes precedence. */

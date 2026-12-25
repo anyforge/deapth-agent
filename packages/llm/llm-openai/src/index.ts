@@ -16,7 +16,7 @@ import { extname } from 'node:path'
 import type { ModelMessage } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
-import { LlmAdapter, buildReasoning, detectReasoningFamily, resolveModelOverride, type ReasoningBuildResult } from '@deapth/llm'
+import { LlmAdapter, buildReasoning, detectReasoningFamily, resolveModelOverride, modelSupportsVision, omitsSamplingParams, resolveMaxOutputTokens, describeImageWithAuxModel, imageMarkerText, type ReasoningBuildResult, type VisionImageInput } from '@deapth/llm'
 import type { GenerateOptions, Message, StreamChunk } from '@deapth/llm'
 
 /** Best-effort extraction of the HTTP status code from an AI SDK error object (for fallback / credential-pool cooldown decisions). */
@@ -26,8 +26,17 @@ function errorStatus(error: unknown): number | undefined {
 }
 
 /** Which stream chunks count as "producing output" — used to reset the idle timer (adapted from AI SDK `isOutputChunk`'s core set). */
-/** Routes (provider|baseURL|model) that answered 400/422 to reasoning fields: they are skipped from then on. */
+/** Routes (provider|baseURL|model) that answered 400/422 to reasoning / sampling fields: skipped from then on. */
 const reasoningRejectedRoutes = new Set<string>()
+const samplingRejectedRoutes = new Set<string>()
+
+/** Whether an error looks like the endpoint rejecting temperature / top_p (Hermes's universal
+ *  "unsupported temperature" retry: e.g. "Unsupported value: 'temperature' does not support 0.1"). */
+function isSamplingRejection(message: string, status?: number): boolean {
+  if (status !== 400 && status !== 422) return false
+  if (!/temperature|top_p|top_k|sampling/i.test(message)) return false
+  return /unsupported|not supported|does not support|invalid|unknown|unrecognized|unexpected|not allowed|only the default/i.test(message)
+}
 
 /** Whether an error looks like the endpoint rejecting our reasoning fields (reasoning_effort / reasoning / thinking). */
 function isReasoningRejection(message: string, status?: number): boolean {
@@ -61,6 +70,12 @@ export interface OpenAiAdapterConfig {
   topP?: number
   /** Output token cap (mapped to maxOutputTokens; model default when unset). */
   maxTokens?: number
+  /** Explicit vision capability (config model.vision / detected model_capabilities); overrides the name heuristic. */
+  vision?: boolean
+  /** Detected / declared max output tokens for the model (clamps max_tokens). */
+  maxOutputCap?: number
+  /** Context window in tokens (clamps the output budget). */
+  contextLength?: number
   /** Extra HTTP headers (config model/model_providers' default_headers + extra_headers). */
   headers?: Record<string, string>
   /** Extra request-body fields (merged into every request JSON; for provider-specific parameters). */
@@ -82,6 +97,9 @@ export class OpenAiAdapter extends LlmAdapter {
   private readonly temperature?: number
   private readonly topP?: number
   private readonly maxTokens?: number
+  private readonly vision?: boolean
+  private readonly maxOutputCap?: number
+  private readonly contextLength?: number
   private readonly headers?: Record<string, string>
   private readonly extraBody?: Record<string, unknown>
   private readonly apiTimeoutMs: number | undefined
@@ -98,6 +116,9 @@ export class OpenAiAdapter extends LlmAdapter {
     this.temperature = config.temperature
     this.topP = config.topP
     this.maxTokens = config.maxTokens
+    this.vision = config.vision
+    this.maxOutputCap = config.maxOutputCap
+    this.contextLength = config.contextLength
     this.extraBody = config.extraBody
     const apiSeconds = config.apiTimeoutSeconds ?? 300
     this.apiTimeoutMs = apiSeconds > 0 ? Math.floor(apiSeconds * 1000) : undefined
@@ -165,29 +186,52 @@ export class OpenAiAdapter extends LlmAdapter {
     const effortOverride = resolveModelOverride(this.reasoningOverrides, options.model, this.providerName)
     const rawEffort = (options.reasoningEffort as string | null | undefined) ?? effortOverride ?? this.reasoningEffort ?? null
     const routeKey = `${this.providerName}|${this.config.baseURL ?? ''}|${options.model}`
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const dropReasoning = attempt > 0 || reasoningRejectedRoutes.has(routeKey)
+    // Sampling params the model family rejects up-front (OpenAI reasoning families, Claude Opus 4.7+, Gemini 3.6+).
+    let omitSampling = samplingRejectedRoutes.has(routeKey) || omitsSamplingParams(options.model)
+    let dropReasoning = reasoningRejectedRoutes.has(routeKey)
+    for (let attempt = 0; attempt < 3; attempt++) {
       const reasoning: ReasoningBuildResult = dropReasoning
         ? { applied: false, wire: null }
         : buildReasoning({ family, provider: this.providerName, baseURL: this.config.baseURL, model: options.model, effort: rawEffort })
+      const thinkingOn = Boolean(reasoning.applied && reasoning.wire && !['off', 'none'].includes(String(reasoning.wire)))
+      const maxTokens = resolveMaxOutputTokens({
+        model: options.model,
+        requested: options.maxTokens ?? this.maxTokens,
+        maxOutputCap: this.maxOutputCap,
+        contextLength: this.contextLength,
+        thinkingOn,
+        protocol: 'openai',
+      })
       let produced = false
-      let rejected: StreamChunk | undefined
-      for await (const chunk of this.streamOnce(options, reasoning)) {
-        if (chunk.type === 'error' && !produced && reasoning.applied && isReasoningRejection(chunk.message, chunk.status)) {
-          rejected = chunk
-          break
+      let rejectedReasoning = false
+      let rejectedSampling = false
+      for await (const chunk of this.streamOnce(options, { reasoning, omitSampling, maxTokens })) {
+        if (chunk.type === 'error' && !produced) {
+          if (reasoning.applied && isReasoningRejection(chunk.message, chunk.status)) { rejectedReasoning = true; break }
+          if (!omitSampling && isSamplingRejection(chunk.message, chunk.status)) { rejectedSampling = true; break }
         }
         if (chunk.type === 'text-delta' || chunk.type === 'reasoning-delta' || chunk.type === 'tool-call') produced = true
         yield chunk
       }
-      if (!rejected) return
-      // The endpoint rejected the reasoning fields (400/422): remember the route and retry once without them
-      // (Hermes's route-verdict tolerance — a reasoning knob must never make the model unusable).
-      reasoningRejectedRoutes.add(routeKey)
+      if (rejectedReasoning) {
+        // The endpoint rejected the reasoning fields (400/422): remember the route and retry without them
+        // (Hermes's route-verdict tolerance — a reasoning knob must never make the model unusable).
+        reasoningRejectedRoutes.add(routeKey)
+        dropReasoning = true
+        continue
+      }
+      if (rejectedSampling) {
+        // "Unsupported parameter: temperature" — remember the route, omit sampling params and retry once.
+        samplingRejectedRoutes.add(routeKey)
+        omitSampling = true
+        continue
+      }
+      return
     }
   }
 
-  private async *streamOnce(options: GenerateOptions, reasoning: ReasoningBuildResult): AsyncIterable<StreamChunk> {
+  private async *streamOnce(options: GenerateOptions, wire: { reasoning: ReasoningBuildResult; omitSampling: boolean; maxTokens: number }): AsyncIterable<StreamChunk> {
+    const { reasoning } = wire
     // AI SDK v7: system messages can't go in messages, must use the `system` option (instructions)
     const systemContent = options.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n') || undefined
     const nonSystem = options.messages.filter((m) => m.role !== 'system')
@@ -196,10 +240,10 @@ export class OpenAiAdapter extends LlmAdapter {
       // `.chat()` uses the Chat Completions API (OpenAI-compatible endpoints like DeepSeek); the default model uses the Responses API
       model: this.makeModel(options.model, bodyInject),
       system: systemContent,
-      messages: this.toModelMessages(nonSystem),
-      temperature: options.temperature ?? this.temperature,
-      ...(this.topP !== undefined ? { topP: this.topP } : {}),
-      maxOutputTokens: options.maxTokens ?? this.maxTokens,
+      messages: await this.toModelMessages(nonSystem, options.model, options.signal),
+      ...(wire.omitSampling ? {} : { temperature: options.temperature ?? this.temperature }),
+      ...(wire.omitSampling || this.topP === undefined ? {} : { topP: this.topP }),
+      maxOutputTokens: wire.maxTokens,
       abortSignal: options.signal,
       tools: options.tools?.length
         ? Object.fromEntries(options.tools.map((t) => [t.name, { description: t.description, inputSchema: jsonSchema(t.parameters) }]))
@@ -324,15 +368,8 @@ export class OpenAiAdapter extends LlmAdapter {
     })
   }
 
-  /** Rough vision-capability check: only attach images for models whose name has a common multimodal family, otherwise fall back to plain text (adapted from Hermes native-vision fast-path semantics). */
-  private modelSupportsVision(model?: string): boolean {
-    const m = String(model ?? '').toLowerCase()
-    if (!m) return false
-    if (/^(deepseek-(chat|reasoner|v3|r1)|o1-mini|o3-mini)/.test(m)) return false
-    return /(gpt-4o|gpt-4\.1|gpt-5|chatgpt-4o|claude-(3|4)|gemini|qwen.*(vl|omni)|glm-.*v|llava|pixtral|vision|llama-.*vision|internvl)/.test(m)
-  }
-
-  private imagePart(img: { path?: string; data?: string; mimeType?: string }, kind: 'tool' | 'user'): Record<string, unknown> | null {
+  /** Image content part for a vision-capable model; null when the file is missing / too large. */
+  private imagePart(img: VisionImageInput, kind: 'tool' | 'user'): Record<string, unknown> | null {
     let data = img.data
     let mediaType = img.mimeType
     if (!data && img.path) {
@@ -357,12 +394,26 @@ export class OpenAiAdapter extends LlmAdapter {
     return { type: 'image', image: data, mediaType: mediaType ?? 'image/png' }
   }
 
-  private toModelMessages(messages: readonly Message[], model?: string): ModelMessage[] {
+  /**
+   * Convert our messages to AI SDK model messages. Image parts are only attached when the model is
+   * vision-capable (explicit capability beats the name heuristic). For non-vision models each image
+   * is replaced by a cached auxiliary-vision description (Hermes `vision_message_prep.py`), or a
+   * text marker pointing at `vision_analyze` when no auxiliary vision model is configured.
+   */
+  private async toModelMessages(messages: readonly Message[], model?: string, signal?: AbortSignal): Promise<ModelMessage[]> {
     const out: ModelMessage[] = []
-    const allowVision = this.modelSupportsVision(model)
-    const toolMsg = (m: Message): ModelMessage => {
+    const allowVision = modelSupportsVision(model, this.vision)
+    const imageParts = async (img: VisionImageInput, kind: 'tool' | 'user'): Promise<Array<Record<string, unknown>>> => {
+      if (allowVision) {
+        const part = this.imagePart(img, kind)
+        return part ? [part] : []
+      }
+      const desc = await describeImageWithAuxModel(img, signal).catch(() => null)
+      return [{ type: 'text', text: desc ? `[image description: ${desc}]` : imageMarkerText(img) }]
+    }
+    const toolMsg = async (m: Message): Promise<ModelMessage> => {
       const value: Array<Record<string, unknown>> = [{ type: 'text', text: m.content }]
-      if (allowVision && m.images?.length) for (const img of m.images) { const part = this.imagePart(img, 'tool'); if (part) value.push(part) }
+      if (m.images?.length) for (const img of m.images) for (const part of await imageParts(img, 'tool')) value.push(part)
       return ({
         role: 'tool',
         content: [
@@ -399,7 +450,7 @@ export class OpenAiAdapter extends LlmAdapter {
         let j = i + 1
         for (; j < messages.length && messages[j]!.role === 'tool'; j++) {
           const tm = messages[j]!
-          if (tm.toolCallId && calls.some((c) => c.id === tm.toolCallId)) out.push(toolMsg(tm))
+          if (tm.toolCallId && calls.some((c) => c.id === tm.toolCallId)) out.push(await toolMsg(tm))
         }
         i = j - 1
         continue
@@ -408,13 +459,15 @@ export class OpenAiAdapter extends LlmAdapter {
         // drop orphan tool results (no preceding matching call)
         continue
       }
-      if (allowVision && m.images?.length && (m.role === 'user' || m.role === 'assistant')) {
-        const parts: Array<Record<string, unknown>> = [{ type: 'text', text: m.content }]
-        for (const img of m.images) { const part = this.imagePart(img, 'user'); if (part) parts.push(part) }
-        out.push({ role: m.role, content: parts } as unknown as ModelMessage)
-      } else {
-        out.push({ role: m.role, content: [{ type: 'text' as const, text: m.content }] } as ModelMessage)
+      const parts: Array<Record<string, unknown>> = [{ type: 'text', text: m.content }]
+      let hasExtra = false
+      if (m.images?.length && (m.role === 'user' || m.role === 'assistant')) {
+        for (const img of m.images) {
+          for (const part of await imageParts(img, 'user')) { parts.push(part); hasExtra = true }
+        }
       }
+      if (hasExtra === false) out.push({ role: m.role, content: [{ type: 'text' as const, text: m.content }] } as ModelMessage)
+      else out.push({ role: m.role, content: parts } as unknown as ModelMessage)
     }
     return out
   }

@@ -12,9 +12,10 @@ import type { Session, SessionHeader } from '@deapth/session'
 import { JsonlSessionPersistence } from '@deapth/session-persistence-jsonl'
 import { SessionQueryService } from '@deapth/session-query'
 import { SessionBridge } from '@deapth/session-bridge'
-import { LlmRuntime, CredentialPoolAdapter } from '@deapth/llm'
+import { LlmRuntime, CredentialPoolAdapter, resolveProtocol } from '@deapth/llm'
 import type { LlmAdapter, CredentialPoolStrategy, FallbackProvider } from '@deapth/llm'
 import { OpenAiAdapter } from '@deapth/llm-openai'
+import { AnthropicAdapter, GeminiAdapter } from '@deapth/llm-native'
 import { ToolsService } from '@deapth/tools'
 import { RedactService } from '@deapth/redact'
 import { PathScopeService, SandboxPolicyService } from '@deapth/scope'
@@ -80,6 +81,14 @@ export interface ModelProviderConfig {
   extra_headers?: Record<string, string>
   /** Extra request body fields (merged into every request JSON). */
   extra_body?: Record<string, unknown>
+  /** Wire protocol: auto (default) | openai (chat completions) | anthropic (Messages API) | gemini (Google Generative AI). */
+  api_mode?: string
+  /** Explicit vision capability (overrides the model-name heuristic). */
+  vision?: boolean
+  /** Context window in tokens. */
+  context_length?: number
+  /** Detected/declared per-model capabilities (from model.test / model.detect). */
+  model_capabilities?: Record<string, { vision?: boolean; context_length?: number; max_tokens?: number; max_output_tokens?: number }>
 }
 
 /** A fallback provider in the failover chain (can override the model; adapted from Hermes fallback_providers entries). */
@@ -129,6 +138,12 @@ export interface DeapthConfig {
     reasoning_effort?: string | null
     /** Per-model reasoning effort overrides (key can be a model name / provider-prefixed; dot/dash interchangeable). */
     reasoning_overrides?: Record<string, string>
+    /** Wire protocol: auto (default: provider/base_url detection) | openai | anthropic | gemini. */
+    api_mode?: string
+    /** Explicit vision capability (overrides the model-name heuristic; used by the adapter and vision tools). */
+    vision?: boolean
+    /** Per-model detected/declared capabilities (context_length / max_output_tokens / vision). */
+    model_capabilities?: Record<string, { vision?: boolean; context_length?: number; max_tokens?: number; max_output_tokens?: number }>
     /** Extra HTTP headers (default_headers and extra_headers are merged, extra wins). */
     default_headers?: Record<string, string>
     extra_headers?: Record<string, string>
@@ -862,6 +877,15 @@ function buildProviderAdapter(
     ...(modelDefaults.reasoning_overrides ?? {}),
     ...(cfg.reasoning_overrides ?? {}),
   }
+  // Model capabilities (explicit config / detected metadata) → explicit vision gate + output budget caps.
+  const activeModelName = String(cfg.model ?? modelDefaults.model ?? '')
+  const caps = (cfg.model_capabilities && activeModelName ? cfg.model_capabilities[activeModelName] : undefined) ?? {}
+  const vision = typeof cfg.vision === 'boolean' ? cfg.vision : (typeof caps.vision === 'boolean' ? caps.vision : undefined)
+  const maxOutputCap = Number(caps.max_output_tokens ?? caps.max_tokens ?? 0) > 0 ? Number(caps.max_output_tokens ?? caps.max_tokens) : undefined
+  const contextLength = Number(cfg.context_length ?? caps.context_length ?? 0) > 0 ? Number(cfg.context_length ?? caps.context_length) : undefined
+  // Wire protocol: explicit api_mode wins; otherwise provider/base_url detection (direct Anthropic/Gemini keys vs
+  // OpenAI-compatible gateways such as LiteLLM — those stay on the chat-completions wire).
+  const protocol = resolveProtocol(providerName, baseURL, cfg.api_mode ?? modelDefaults.api_mode ?? 'auto')
   const params = {
     provider: providerName,
     ...timeouts,
@@ -870,11 +894,19 @@ function buildProviderAdapter(
     ...(cfg.temperature ?? modelDefaults.temperature) !== undefined ? { temperature: cfg.temperature ?? modelDefaults.temperature } : {},
     ...(cfg.top_p ?? modelDefaults.top_p) !== undefined ? { topP: cfg.top_p ?? modelDefaults.top_p } : {},
     ...(cfg.max_tokens ?? modelDefaults.max_tokens) !== undefined ? { maxTokens: cfg.max_tokens ?? modelDefaults.max_tokens } : {},
+    ...(vision !== undefined ? { vision } : {}),
+    ...(maxOutputCap !== undefined ? { maxOutputCap } : {}),
+    ...(contextLength !== undefined ? { contextLength } : {}),
     ...(Object.keys(headers).length ? { headers } : {}),
-    ...(Object.keys(extraBody).length ? { extraBody } : {}),
+    ...(protocol === 'openai' && Object.keys(extraBody).length ? { extraBody } : {}),
   }
-  const adapters: LlmAdapter[] = keys.map((apiKey) => new OpenAiAdapter({ apiKey, baseURL, ...params }))
-  if (adapters.length === 0) return new OpenAiAdapter({ apiKey: '', baseURL, ...params })
+  const create = (apiKey: string): LlmAdapter => protocol === 'anthropic'
+    ? new AnthropicAdapter({ apiKey, baseURL, ...params })
+    : protocol === 'gemini'
+      ? new GeminiAdapter({ apiKey, baseURL, ...params })
+      : new OpenAiAdapter({ apiKey, baseURL, ...params })
+  const adapters: LlmAdapter[] = keys.map((apiKey) => create(apiKey))
+  if (adapters.length === 0) return create('')
   if (adapters.length === 1) return adapters[0]
   return new CredentialPoolAdapter(adapters, strategy, cooldowns)
 }
@@ -1075,6 +1107,10 @@ export function translateConfigToPlugins(config: DeapthConfig, homePath: string,
     api_keys: mergeKeys(mainCfg.api_keys, [model?.api_key, mainCfg.api_key], process.env.DEAPTH_MODEL_API_KEY, sharedCreds.keys),
     key_env: model?.key_env ?? mainCfg.key_env,
     model: modelName,
+    ...(model?.api_mode ? { api_mode: model.api_mode } : {}),
+    ...(typeof model?.vision === 'boolean' ? { vision: model.vision } : {}),
+    ...(model?.context_length ? { context_length: model.context_length } : {}),
+    ...(model?.model_capabilities ? { model_capabilities: model.model_capabilities } : {}),
   })
 
   // LLM timeout tiers (seconds): llm.streaming_idle_timeout_seconds (or alias idle_timeout_seconds) → idle;
@@ -1103,6 +1139,8 @@ export function translateConfigToPlugins(config: DeapthConfig, homePath: string,
     ...(model?.default_headers ? { default_headers: model.default_headers } : {}),
     ...(model?.extra_headers ? { extra_headers: model.extra_headers } : {}),
     ...(model?.extra_body ? { extra_body: model.extra_body } : {}),
+    ...(model?.api_mode ? { api_mode: model.api_mode } : {}),
+    model: modelName,
   }
   const adapters: Array<{ provider: string; adapter: LlmAdapter }> = []
   for (const [name, cfg] of providerConfigs) {

@@ -8,6 +8,7 @@
  * Each handler returns {handled:false} to mean it's not this module's business (goes to the gateway default branch).
  */
 
+import { resolveProtocol, normalizeProtocolBaseUrl, heuristicVisionSupport, modelSupportsVision } from '@deapth/llm'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync, statSync, unlinkSync, renameSync, rmSync, cpSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
@@ -134,11 +135,48 @@ const str = (a: Record<string, unknown>, k: string): string | undefined => (type
 const num = (a: Record<string, unknown>, k: string): number | undefined => (typeof a[k] === 'number' && Number.isFinite(a[k]) ? (a[k] as number) : undefined)
 
 
+/**
+ * List models for a provider according to its wire protocol (adapted from Hermes's per-protocol fetchers):
+ * OpenAI-compatible → Bearer GET {base}/models; Anthropic → x-api-key + anthropic-version GET {base}/models;
+ * Gemini → x-goog-api-key GET {base}/models (ids stripped of the "models/" prefix).
+ */
+async function listProviderModels(protocol: 'openai' | 'anthropic' | 'gemini', base: string, apiKey: string): Promise<{ ok: boolean; status: number; names: string[]; entries: any[]; error?: string }> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (protocol === 'anthropic') {
+    if (apiKey) headers['x-api-key'] = apiKey
+    headers['anthropic-version'] = '2023-06-01'
+  } else if (protocol === 'gemini') {
+    if (apiKey) headers['x-goog-api-key'] = apiKey
+  } else if (apiKey) {
+    headers.Authorization = `Bearer ${apiKey}`
+  }
+  const root = (normalizeProtocolBaseUrl(protocol, base) ?? base.replace(/\/+$/, ''))
+  const url = protocol === 'gemini' ? `${root}/models?pageSize=1000` : `${root}/models`
+  try {
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(9000) })
+    let body: any = null
+    try { body = await res.json() } catch { /* non-json */ }
+    if (!res.ok) {
+      return { ok: false, status: res.status, names: [], entries: [], error: `HTTP ${res.status} ${String(body?.error?.message ?? body?.message ?? '').slice(0, 200)}` }
+    }
+    const raw: any[] = protocol === 'gemini'
+      ? (Array.isArray(body?.models) ? body.models : [])
+      : (Array.isArray(body?.data) ? body.data : (Array.isArray(body?.models) ? body.models : []))
+    const entries = protocol === 'gemini'
+      ? raw.map((x: any) => ({ ...x, id: String(x?.name ?? x?.id ?? '').replace(/^models\//, '') }))
+      : raw
+    const names = [...new Set(entries.map((x: any) => String(x?.id ?? x?.name ?? '').replace(/^models\//, '')).filter(Boolean))]
+    return { ok: true, status: res.status, names, entries }
+  } catch (e) {
+    return { ok: false, status: 0, names: [], entries: [], error: String((e as Error)?.message ?? e) }
+  }
+}
+
 function inferModelCaps(model: string, modelCfg: Record<string, any>, live?: any): { vision: boolean; context_length: number; max_output_tokens: number; visionSource: string; contextSource: string; outputSource: string } {
   const name = String(model || '').toLowerCase()
   const liveMods = Array.isArray(live?.architecture?.input_modalities) ? live.architecture.input_modalities.map(String) : (Array.isArray(live?.input_modalities) ? live.input_modalities.map(String) : [])
   const liveVision = liveMods.some((x: string) => /image|vision/i.test(x))
-  const heuristicVision = /(gpt-4o|gpt-4\.1|gpt-5|o1|o3|o4|claude|gemini|qwen[0-9.]*-?vl|qwen4|qvq|llava|pixtral|vision|omni|multimodal)/.test(name)
+  const heuristicVision = heuristicVisionSupport(name)
   const visionCfg = typeof modelCfg?.vision === 'boolean' ? modelCfg.vision : undefined
   const vision = visionCfg ?? (live ? liveVision || heuristicVision : heuristicVision)
   const contextCfg = Number(modelCfg?.context_length)
@@ -206,7 +244,10 @@ function setEnvForCaps(cfg: any, b: ExtraRpcBridge): void {
     if (apiKey) process.env.DEAPTH_MODEL_API_KEY = apiKey
     if (base) process.env.DEAPTH_MODEL_BASE_URL = base
     if (model) process.env.DEAPTH_MODEL_NAME = model
-    let visionModel = cfg.model?.vision === false ? '' : model
+    const capsActive = ((pconf?.model_capabilities && typeof pconf.model_capabilities === 'object' ? pconf.model_capabilities : {})[model])
+      ?? ((cfg.model?.model_capabilities && typeof cfg.model.model_capabilities === 'object' ? cfg.model.model_capabilities : {})[model]) ?? {}
+    const activeVision = typeof cfg.model?.vision === 'boolean' ? cfg.model.vision : (typeof capsActive.vision === 'boolean' ? capsActive.vision : undefined)
+    let visionModel = modelSupportsVision(model, activeVision) ? model : ''
     let visBase = base, visKey = apiKey
     if (!visionModel) {
       const candidates: Array<[string, any]> = [[slug || 'default', pconf], ...Object.entries((cfg.model_providers ?? {}) as Record<string, any>)]
@@ -217,7 +258,7 @@ function setEnvForCaps(cfg: any, b: ExtraRpcBridge): void {
         }
       }
     }
-    process.env.DEAPTH_MODEL_VISION = cfg.model?.vision !== false ? '1' : '0'
+    process.env.DEAPTH_MODEL_VISION = visionModel ? '1' : '0'
     if (visionModel) { process.env.DEAPTH_VISION_MODEL = visionModel; if (visBase) process.env.DEAPTH_VISION_BASE_URL = visBase; if (visKey) process.env.DEAPTH_VISION_API_KEY = visKey }
     else { delete process.env.DEAPTH_VISION_MODEL; delete process.env.DEAPTH_VISION_BASE_URL; delete process.env.DEAPTH_VISION_API_KEY }
   } catch { /* ignore */ }
@@ -1308,13 +1349,10 @@ export async function handleExtraRpc(b: ExtraRpcBridge, method: string, params: 
         const base = String(params.base_url ?? pconf.base_url ?? cfg.model?.base_url ?? 'https://api.openai.com/v1').trim().replace(/\/+$/, '')
         const keyEnv = String(pconf.key_env ?? cfg.model?.key_env ?? '').trim()
         const apiKey = firstNonEmpty(pconf.api_key, cfg.model?.api_key, keyEnv ? process.env[keyEnv] : '', process.env.DEAPTH_MODEL_API_KEY)
-        const headers: Record<string, string> = { Accept: 'application/json' }
-        if (apiKey) headers.Authorization = `Bearer ${apiKey}`
-        const res = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(9000) })
-        let body: any = null; try { body = await res.json() } catch { /* ignore */ }
-        if (!res.ok) return ok({ ok: false, provider: slug, cached: false, error: `HTTP ${res.status} ${String(body?.error?.message ?? body?.message ?? '').slice(0, 200)}` })
-        const list: any[] = Array.isArray(body?.data) ? body.data : (Array.isArray(body?.models) ? body.models : [])
-        const names = [...new Set(list.map((x: any) => String(x?.id ?? x?.name ?? '')).filter(Boolean))]
+        const protocolDetect = resolveProtocol(slug, base, pconf.api_mode ?? cfg.model?.api_mode)
+        const listed = await listProviderModels(protocolDetect, base, apiKey)
+        if (!listed.ok) return ok({ ok: false, provider: slug, cached: false, error: listed.error })
+        const names = listed.names
         if (names.length && b.patchConfig) {
           const patchTarget: Record<string, any> = { ...pconf, models: names }
           if (!patchTarget.model) patchTarget.model = names[0]
@@ -1357,22 +1395,18 @@ export async function handleExtraRpc(b: ExtraRpcBridge, method: string, params: 
       const apiKey = firstNonEmpty(pconf.api_key, cfg.model?.api_key, keyEnv ? process.env[keyEnv] : '', process.env.DEAPTH_MODEL_API_KEY)
       const started = Date.now()
       try {
-        const headers: Record<string, string> = { Accept: 'application/json' }
-        if (apiKey) headers.Authorization = `Bearer ${apiKey}`
-        const res = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(9000) })
+        const protocolTest = resolveProtocol(slug, base, pconf.api_mode ?? cfg.model?.api_mode)
+        const listed = await listProviderModels(protocolTest, base, apiKey)
         const latency_ms = Date.now() - started
-        let body: any = null
-        try { body = await res.json() } catch { /* non-json */ }
-        if (!res.ok) return ok({ ok: false, provider: slug, model, base_url: base, status: res.status, latency_ms, error: `HTTP ${res.status} ${String(body?.error?.message ?? body?.message ?? '').slice(0, 200)}`, ...resolveCapsWithStored(model, pconf) })
-        const list: any[] = Array.isArray(body?.data) ? body.data : (Array.isArray(body?.models) ? body.models : [])
-        const names = list.map((x: any) => String(x?.id ?? x?.name ?? '')).filter(Boolean)
-        const hit = list.find((x: any) => String(x?.id ?? x?.name ?? '') === model)
+        if (!listed.ok) return ok({ ok: false, provider: slug, model, base_url: base, status: listed.status, latency_ms, error: listed.error, ...resolveCapsWithStored(model, pconf) })
+        const names = listed.names
+        const hit = listed.entries.find((x: any) => String(x?.id ?? x?.name ?? '').replace(/^models\//, '') === model)
         const caps = inferModelCaps(model, pconf, hit ?? undefined)
         const persistedModels = Array.isArray(pconf.models) && pconf.models.length >= names.length ? pconf.models : names
         if (names.length && b.patchConfig) { b.patchConfig(isMain ? ['model', 'models'] : ['model_providers', slug, 'models'], persistedModels); if (isMain && !pconf.model) b.patchConfig(['model', 'model'], names[0]); if (!isMain && !pconf.model) b.patchConfig(['model_providers', slug, 'models'], persistedModels) }
         persistModelCaps(b, cfg, slug, isMain, model, caps)
         const cfgAfter = b.readConfig() as Record<string, any>; setEnvForCaps(cfgAfter, b)
-        return ok({ ok: true, provider: slug, model, base_url: base, status: res.status, latency_ms, models: names.slice(0, 200), model_found: names.length ? names.includes(model) : undefined, ...caps, capabilities_persisted: true })
+        return ok({ ok: true, provider: slug, model, base_url: base, status: listed.status || 200, latency_ms, models: names.slice(0, 200), model_found: names.length ? names.includes(model) : undefined, ...caps, capabilities_persisted: true })
       } catch (e) {
         return ok({ ok: false, provider: slug, model, base_url: base, latency_ms: Date.now() - started, error: String((e as Error)?.message ?? e), ...resolveCapsWithStored(model, pconf) })
       }
