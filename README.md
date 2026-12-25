@@ -64,7 +64,7 @@ The API key is written to `~/.deapth/.env` with mode `0600` and is never echoed 
 
 | Area | What you get |
 | --- | --- |
-| **Models & providers** | Any OpenAI-compatible endpoint, multiple providers/models, auto model detection (`/models`), persisted vision/context/max-output capabilities, reasoning effort `off…max`, vision/video analysis, TTS/STT |
+| **Models & providers** | Any OpenAI-compatible endpoint, **native Anthropic (Messages API) and Google Gemini adapters** (`api_mode: auto` detects direct keys; LiteLLM-style gateways stay on chat completions), multiple providers/models, auto model detection (`/models` + models.dev catalog), persisted vision/context/max-output capabilities, per-vendor reasoning effort `off…max` (DeepSeek, OpenAI, OpenRouter, Claude, Gemini, Groq, Ollama, Kimi, GLM, MiniMax), vision/video analysis, TTS/STT |
 | **Interfaces** | `deapth` CLI, Ink TUI, Deapth Desktop GUI with Workbench settings, Trace, preview, voice, themes and glass effect |
 | **Skills** | Markdown `SKILL.md` directories with categories, scripts/references, ZIP upload (single / flat multi / category layout), online market search, custom sources, atomic dedupe |
 | **MCP** | Standard MCP servers over stdio or HTTP/SSE, OAuth/header/key auth, paste JSON to create, probes, timeouts/retries, test/enable/delete cards |

@@ -66,7 +66,7 @@ API Key 会写入 `~/.deapth/.env`（权限 `0600`），界面永远不会回显
 
 | 领域 | 能力 |
 | --- | --- |
-| **模型与提供商** | 任意 OpenAI 兼容端点、多提供商/多模型、`/models` 自动检测、视觉/上下文/最大输出能力持久化、推理强度 `off…max`、图片/视频分析、TTS/STT |
+| **模型与提供商** | 任意 OpenAI 兼容端点、**原生 Anthropic（Messages API）与 Google Gemini 适配器**（`api_mode: auto` 自动识别直连官方 key；LiteLLM 类网关仍走 OpenAI chat completions）、多提供商/多模型、`/models` + models.dev 目录自动检测、视觉/上下文/最大输出能力持久化、分厂商推理强度 `off…max`（DeepSeek / OpenAI / OpenRouter / Claude / Gemini / Groq / Ollama / Kimi / GLM / MiniMax）、图片/视频分析、TTS/STT |
 | **三种界面** | `deapth` CLI、Ink TUI、Deapth Desktop GUI（Workbench 设置中心、Trace、预览、语音、主题、毛玻璃） |
 | **技能 Skills** | `SKILL.md` 目录 + 分类 + 脚本/参考文件，ZIP 批量上传（单技能/平铺多技能/分类目录）、在线市场检索、自定义源、原子判重 |
 | **MCP** | 标准 MCP（stdio / HTTP / SSE）、OAuth/Header/Key 鉴权、粘贴 JSON 新建、超时/重试、测试/启停/删除卡片 |
