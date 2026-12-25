@@ -2,6 +2,12 @@
 
 All changes are recorded here. Version `1.x.x`: minor bumps for big changes, patch for small fixes, major stays untouched.
 
+## [1.0.5] - 2026-12-25
+
+### Fixed
+
+- **Clean/updated installs failed at `pnpm build`** with `Cannot find module '@deapth/llm-native'`: `packages/boot/app-boot/tsconfig.json` now references the `packages/llm/llm-native` project, so `tsc -b` builds it before app-boot on a fresh checkout (`deapth update` / one-click installer).
+
 ## [1.0.4] - 2026-12-25
 
 ### Added
