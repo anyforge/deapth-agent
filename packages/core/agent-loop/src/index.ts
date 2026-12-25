@@ -320,6 +320,7 @@ export class AgentLoop extends Service {
   /** Rebuild LLM messages from session history events. */
   private messagesFromEvents(events: readonly SessionEvent[]): Message[] {
     const messages: Message[] = []
+    let pendingThinking = ''
     for (const event of events) {
       const data = event.data as Record<string, unknown> | undefined
       if (!data) continue
@@ -328,13 +329,19 @@ export class AgentLoop extends Service {
         if (Array.isArray(list)) messages.splice(0, messages.length, ...list)
         continue
       }
-      if (event.type === EVENT_USER) messages.push({ role: 'user', content: String(data.content ?? ''), ...(Array.isArray(data.images) ? { images: (data.images as string[]).map((p) => ({ path: p })) } : {}) })
-      else if (event.type === EVENT_ASSISTANT) {
+      if (event.type === EVENT_THINKING) {
+        pendingThinking += String(data.content ?? '')
+      } else if (event.type === EVENT_USER) {
+        pendingThinking = ''
+        messages.push({ role: 'user', content: String(data.content ?? ''), ...(Array.isArray(data.images) ? { images: (data.images as string[]).map((p) => ({ path: p })) } : {}) })
+      } else if (event.type === EVENT_ASSISTANT) {
         messages.push({
           role: 'assistant',
           content: String(data.content ?? ''),
           toolCalls: (data.toolCalls as Message['toolCalls']) ?? undefined,
+          ...(pendingThinking ? { reasoning: pendingThinking } : {}),
         })
+        pendingThinking = ''
       } else if (event.type === EVENT_TOOL) {
         messages.push({
           role: 'tool',
@@ -481,6 +488,7 @@ export class AgentLoop extends Service {
         state.messages.push({
           role: 'assistant',
           content: text || '',
+          ...(reasoning ? { reasoning } : {}),
           toolCalls: toolCalls.map((tc) => ({ id: tc.id, name: tc.name, args: tc.args })),
         })
         session.append(EVENT_ASSISTANT, {

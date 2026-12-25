@@ -4,7 +4,7 @@
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { omitsSamplingParams, heuristicVisionSupport, modelSupportsVision, resolveMaxOutputTokens, resolveProtocol, normalizeProtocolBaseUrl, loadImageBase64, imageMarkerText, describeImageWithAuxModel, GEMINI_DEFAULT_MAX_OUTPUT_TOKENS, isMistralRoute, mistralToolCallId, isPayloadTooLargeError, nextMediaPolicy, promptCacheKey } from '../packages/llm/llm/lib/index.js'
+import { omitsSamplingParams, heuristicVisionSupport, modelSupportsVision, resolveMaxOutputTokens, resolveProtocol, normalizeProtocolBaseUrl, loadImageBase64, imageMarkerText, describeImageWithAuxModel, GEMINI_DEFAULT_MAX_OUTPUT_TOKENS, isMistralRoute, mistralToolCallId, isPayloadTooLargeError, nextMediaPolicy, promptCacheKey, shrinkImageBase64, messagesHaveShrinkableImages } from '../packages/llm/llm/lib/index.js'
 
 let pass = 0
 const failures = []
@@ -117,20 +117,60 @@ console.log('7) Mistral tool ids, 413 media ladder, prompt_cache_key')
 
   const msgs = (roles) => roles.map((r) => ({ role: r.role, images: r.images ? [{}] : undefined }))
   const withTool = msgs([{ role: 'user', images: true }, { role: 'tool', images: true }, { role: 'user' }])
-  check('ladder: full → stripTool', nextMediaPolicy('full', withTool) === 'stripTool')
+  check('ladder: full → shrink', nextMediaPolicy('full', withTool) === 'shrink')
+  check('ladder: shrink → stripTool', nextMediaPolicy('shrink', withTool) === 'stripTool')
   check('ladder: stripTool → none when only one user image message', nextMediaPolicy('stripTool', withTool) === 'none')
   check('ladder: latestOnly → none', nextMediaPolicy('latestOnly', withTool) === 'none')
   check('ladder ends', nextMediaPolicy('none', withTool) === null)
+  check('ladder skips shrink for non-shrinkable formats', nextMediaPolicy('full', withTool, { shrinkable: false }) === 'stripTool')
   const twoUser = msgs([{ role: 'user', images: true }, { role: 'user', images: true }])
-  check('ladder skips stripTool without tool images', nextMediaPolicy('full', twoUser) === 'latestOnly')
+  check('ladder skips stripTool without tool images', nextMediaPolicy('shrink', twoUser) === 'latestOnly')
   const oneUser = msgs([{ role: 'user', images: true }])
-  check('ladder skips to none with one user image', nextMediaPolicy('full', oneUser) === 'none')
+  check('ladder skips to none with one user image', nextMediaPolicy('shrink', oneUser) === 'none')
   check('ladder no images → null', nextMediaPolicy('full', msgs([{ role: 'user' }])) === null)
 
   const k1 = promptCacheKey({ system: 'sys', tools: [{ name: 't', parameters: { a: 1 } }], sessionId: 's1' })
   check('cache key is 48 hex chars', /^[0-9a-f]{48}$/.test(k1), k1)
   check('cache key stable', promptCacheKey({ system: 'sys', tools: [{ name: 't', parameters: { a: 1 } }], sessionId: 's1' }) === k1)
   check('cache key differs by session', promptCacheKey({ system: 'sys', tools: [], sessionId: 's2' }) !== promptCacheKey({ system: 'sys', tools: [], sessionId: 's1' }))
+}
+
+console.log('8) inline image shrink (413 recovery codec)')
+{
+  const { createRequire } = await import('node:module')
+  const { writeFileSync, mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const req = createRequire(new URL('../packages/llm/llm/package.json', import.meta.url))
+  const { PNG } = req('pngjs')
+  const dir = mkdtempSync(join(tmpdir(), 'deapth-shrink-'))
+  const big = join(dir, 'big.png')
+  const png = new PNG({ width: 512, height: 512 })
+  let seed = 42
+  for (let i = 0; i < 512 * 512; i++) {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
+    png.data[i * 4] = seed & 255
+    png.data[i * 4 + 1] = (seed >> 8) & 255
+    png.data[i * 4 + 2] = (seed >> 16) & 255
+    png.data[i * 4 + 3] = 255
+  }
+  writeFileSync(big, PNG.sync.write(png))
+  const loaded = loadImageBase64({ path: big })
+  const origBytes = Math.floor((loaded.b64.length * 3) / 4)
+  check('generated PNG is large', origBytes > 200 * 1024, origBytes)
+  const budget = 60 * 1024
+  const shrunk = shrinkImageBase64(loaded.b64, loaded.mediaType, budget)
+  check('big PNG shrinks under budget', !!shrunk && Math.floor((shrunk.b64.length * 3) / 4) <= budget, shrunk && Math.floor((shrunk.b64.length * 3) / 4))
+  check('shrunk payload is a valid PNG/JPEG header', !!shrunk && ((shrunk.mediaType === 'image/png' && shrunk.b64.startsWith('iVBOR')) || (shrunk.mediaType === 'image/jpeg' && shrunk.b64.startsWith('/9j/'))), shrunk?.mediaType)
+  const tiny = loadImageBase64({ path: join(dir, 'tiny.png') })
+  writeFileSync(join(dir, 'tiny.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'))
+  const tinyLoaded = loadImageBase64({ path: join(dir, 'tiny.png') })
+  check('image already under budget is kept as-is', shrinkImageBase64(tinyLoaded.b64, 'image/png', 1024 * 1024)?.b64 === tinyLoaded.b64)
+  check('webp cannot be shrunk (returns null)', shrinkImageBase64('UklGRgAAAA==', 'image/webp', 1024) === null)
+  check('shrinkable detection: png path', messagesHaveShrinkableImages([{ role: 'user', images: [{ path: big }] }]) === true)
+  check('shrinkable detection: webp only', messagesHaveShrinkableImages([{ role: 'user', images: [{ path: 'x.webp' }] }]) === false)
+  check('shrinkable detection: mimeType wins', messagesHaveShrinkableImages([{ role: 'user', images: [{ path: 'x.bin', mimeType: 'image/jpeg' }] }]) === true)
+  rmSync(dir, { recursive: true, force: true })
 }
 
 if (failures.length) { console.log(`\n${failures.length} failure(s): ${failures.join(', ')}`); process.exit(1) }

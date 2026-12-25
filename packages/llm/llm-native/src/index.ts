@@ -39,6 +39,10 @@ import {
   mistralToolCallId,
   isPayloadTooLargeError,
   nextMediaPolicy,
+  messagesHaveShrinkableImages,
+  shrinkImageBase64,
+  IMAGE_SHRINK_TOTAL_BYTES,
+  MIN_PER_IMAGE_BYTES,
   type MediaPolicy,
   type GenerateOptions,
   type Message,
@@ -198,7 +202,7 @@ export class NativeAdapter extends LlmAdapter {
           if (!dropReasoning && canon && isReasoningRejection(chunk.message, chunk.status)) { rejectedReasoning = true; break }
           if (!omitSampling && isSamplingRejection(chunk.message, chunk.status)) { rejectedSampling = true; break }
           if (mediaPolicy !== 'none' && isPayloadTooLargeError(chunk.message, chunk.status)) {
-            const next = nextMediaPolicy(mediaPolicy, options.messages)
+            const next = nextMediaPolicy(mediaPolicy, options.messages, { shrinkable: messagesHaveShrinkableImages(options.messages) })
             if (next) { sizeRetry = next; break }
           }
         }
@@ -337,7 +341,7 @@ export class NativeAdapter extends LlmAdapter {
     })
   }
 
-  private imagePart(img: VisionImageInput, kind: 'tool' | 'user'): Record<string, unknown> | null {
+  private imagePart(img: VisionImageInput, kind: 'tool' | 'user', shrinkBudget?: number | null): Record<string, unknown> | null {
     let data = img.data
     let mediaType = img.mimeType
     if (!data && img.path) {
@@ -358,8 +362,14 @@ export class NativeAdapter extends LlmAdapter {
       if (!m) return null
       mediaType = mediaType ?? m[1]; data = m[2]
     }
-    if (kind === 'tool') return { type: 'file', data, mediaType: mediaType ?? 'image/png' }
-    return { type: 'image', image: data, mediaType: mediaType ?? 'image/png' }
+    let b64 = data
+    let mt = mediaType ?? 'image/png'
+    if (shrinkBudget != null) {
+      const shrunk = shrinkImageBase64(b64, mt, shrinkBudget)
+      if (shrunk) { b64 = shrunk.b64; mt = shrunk.mediaType }
+    }
+    if (kind === 'tool') return { type: 'file', data: b64, mediaType: mt }
+    return { type: 'image', image: b64, mediaType: mt }
   }
 
   private async toModelMessages(messages: readonly Message[], model?: string, signal?: AbortSignal, mediaPolicy: MediaPolicy = 'full', mistral = false): Promise<ModelMessage[]> {
@@ -372,9 +382,14 @@ export class NativeAdapter extends LlmAdapter {
       }
     }
     const mapId = (id: string) => (mistral ? mistralToolCallId(id) : id)
+    let shrinkBudget: number | null = null
+    if (mediaPolicy === 'shrink') {
+      const count = messages.reduce((n, m) => n + (m.images?.length ?? 0), 0)
+      if (count > 0) shrinkBudget = Math.max(MIN_PER_IMAGE_BYTES, Math.floor(IMAGE_SHRINK_TOTAL_BYTES / count))
+    }
     const imageParts = async (img: VisionImageInput, kind: 'tool' | 'user', allowed: boolean): Promise<Array<Record<string, unknown>>> => {
       if (allowVision && allowed) {
-        const part = this.imagePart(img, kind)
+        const part = this.imagePart(img, kind, shrinkBudget)
         return part ? [part] : []
       }
       const desc = await describeImageWithAuxModel(img, signal).catch(() => null)
@@ -382,7 +397,7 @@ export class NativeAdapter extends LlmAdapter {
     }
     const toolMsg = async (m: Message): Promise<ModelMessage> => {
       const value: Array<Record<string, unknown>> = [{ type: 'text', text: m.content }]
-      const allowToolImages = allowVision && mediaPolicy === 'full'
+      const allowToolImages = allowVision && (mediaPolicy === 'full' || mediaPolicy === 'shrink')
       if (m.images?.length) for (const img of m.images) for (const part of await imageParts(img, 'tool', allowToolImages)) value.push(part)
       return ({
         role: 'tool',
@@ -418,7 +433,7 @@ export class NativeAdapter extends LlmAdapter {
       const parts: Array<Record<string, unknown>> = [{ type: 'text', text: m.content }]
       let hasExtra = false
       if (m.images?.length && (m.role === 'user' || m.role === 'assistant')) {
-        const allowed = mediaPolicy === 'full' || mediaPolicy === 'stripTool' || (mediaPolicy === 'latestOnly' && i === lastUserImageIdx)
+        const allowed = mediaPolicy === 'full' || mediaPolicy === 'shrink' || mediaPolicy === 'stripTool' || (mediaPolicy === 'latestOnly' && i === lastUserImageIdx)
         for (const img of m.images) for (const part of await imageParts(img, 'user', allowed)) { parts.push(part); hasExtra = true }
       }
       if (!hasExtra) out.push({ role: m.role, content: [{ type: 'text' as const, text: m.content }] } as ModelMessage)

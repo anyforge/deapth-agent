@@ -16,7 +16,7 @@ import { extname } from 'node:path'
 import type { ModelMessage } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
-import { LlmAdapter, buildReasoning, detectReasoningFamily, resolveModelOverride, modelSupportsVision, omitsSamplingParams, resolveMaxOutputTokens, describeImageWithAuxModel, imageMarkerText, isMistralRoute, mistralToolCallId, isPayloadTooLargeError, nextMediaPolicy, promptCacheKey, type ReasoningBuildResult, type VisionImageInput, type MediaPolicy } from '@deapth/llm'
+import { LlmAdapter, buildReasoning, detectReasoningFamily, resolveModelOverride, modelSupportsVision, omitsSamplingParams, resolveMaxOutputTokens, describeImageWithAuxModel, imageMarkerText, isMistralRoute, mistralToolCallId, isPayloadTooLargeError, nextMediaPolicy, messagesHaveShrinkableImages, promptCacheKey, shrinkImageBase64, IMAGE_SHRINK_TOTAL_BYTES, MIN_PER_IMAGE_BYTES, type ReasoningBuildResult, type VisionImageInput, type MediaPolicy } from '@deapth/llm'
 import type { GenerateOptions, Message, StreamChunk } from '@deapth/llm'
 
 /** Best-effort extraction of the HTTP status code from an AI SDK error object (for fallback / credential-pool cooldown decisions). */
@@ -29,6 +29,7 @@ function errorStatus(error: unknown): number | undefined {
 /** Routes (provider|baseURL|model) that answered 400/422 to reasoning / sampling fields: skipped from then on. */
 const reasoningRejectedRoutes = new Set<string>()
 const samplingRejectedRoutes = new Set<string>()
+const replayRejectedRoutes = new Set<string>()
 
 /** Whether an error looks like the endpoint rejecting temperature / top_p (Hermes's universal
  *  "unsupported temperature" retry: e.g. "Unsupported value: 'temperature' does not support 0.1"). */
@@ -36,6 +37,12 @@ function isSamplingRejection(message: string, status?: number): boolean {
   if (status !== 400 && status !== 422) return false
   if (!/temperature|top_p|top_k|sampling/i.test(message)) return false
   return /unsupported|not supported|does not support|invalid|unknown|unrecognized|unexpected|not allowed|only the default/i.test(message)
+}
+
+/** Whether an error means the endpoint refuses replayed assistant reasoning fields (reasoning_content / reasoning_details). */
+function isReplayRejection(message: string, status?: number): boolean {
+  if (status !== 400 && status !== 422) return false
+  return /reasoning_content|reasoning_details|reasoning[^.]{0,40}(?:not (?:supported|allowed)|unsupported|invalid|unexpected|unknown|does not exist)|(?:not (?:supported|allowed)|unsupported|invalid|unexpected|unknown)[^.]{0,40}reasoning/i.test(message)
 }
 
 /** Whether an error looks like the endpoint rejecting our reasoning fields (reasoning_effort / reasoning / thinking). */
@@ -153,6 +160,16 @@ export class OpenAiAdapter extends LlmAdapter {
     return provider.chatModel(modelId)
   }
 
+  /**
+   * Reasoning carriers (Hermes `reasoning_carriers.py`): replay assistant `reasoning_content` only on
+   * DeepSeek-wire routes (DeepSeek official / DeepSeek models on a relay). Strict hosts that reject
+   * unknown assistant fields never see it; other gateways simply get no replay.
+   */
+  private replaysReasoning(model: string, family: ReturnType<typeof detectReasoningFamily>): boolean {
+    if (family === 'deepseek') return true
+    return String(this.config.baseURL ?? '').toLowerCase().includes('deepseek.com')
+  }
+
   /** prompt_cache_key is only understood by OpenAI's own API (Hermes gates it on the api.openai.com host). */
   private supportsPromptCacheKey(): boolean {
     return this.isOfficialOpenAI()
@@ -197,7 +214,8 @@ export class OpenAiAdapter extends LlmAdapter {
     // 413 recovery ladder (Hermes): full images → drop tool-result images → keep only the newest user
     // message's images → text markers only.
     let mediaPolicy: MediaPolicy = 'full'
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < 7; attempt++) {
+      const replay = !replayRejectedRoutes.has(routeKey) && this.replaysReasoning(options.model, family)
       const reasoning: ReasoningBuildResult = dropReasoning
         ? { applied: false, wire: null }
         : buildReasoning({ family, provider: this.providerName, baseURL: this.config.baseURL, model: options.model, effort: rawEffort })
@@ -213,15 +231,17 @@ export class OpenAiAdapter extends LlmAdapter {
       let produced = false
       let rejectedReasoning = false
       let rejectedSampling = false
+      let rejectedReplay = false
       let sizeRetry: MediaPolicy | null = null
-      for await (const chunk of this.streamOnce(options, { reasoning, omitSampling, maxTokens, mediaPolicy })) {
+      for await (const chunk of this.streamOnce(options, { reasoning, omitSampling, maxTokens, mediaPolicy, replay })) {
         if (chunk.type === 'error' && !produced) {
           if (reasoning.applied && isReasoningRejection(chunk.message, chunk.status)) { rejectedReasoning = true; break }
+          if (replay && isReplayRejection(chunk.message, chunk.status)) { rejectedReplay = true; break }
           if (!omitSampling && isSamplingRejection(chunk.message, chunk.status)) { rejectedSampling = true; break }
           if (mediaPolicy !== 'none' && isPayloadTooLargeError(chunk.message, chunk.status)) {
             // tool-result images are already text on this wire, so the ladder only considers user images
             const ladderMsgs = options.messages.map((m) => (m.role === 'tool' && m.images?.length ? { ...m, images: undefined } : m))
-            const next = nextMediaPolicy(mediaPolicy, ladderMsgs)
+            const next = nextMediaPolicy(mediaPolicy, ladderMsgs, { shrinkable: messagesHaveShrinkableImages(options.messages) })
             if (next) { sizeRetry = next; break }
           }
         }
@@ -241,16 +261,22 @@ export class OpenAiAdapter extends LlmAdapter {
         omitSampling = true
         continue
       }
+      if (rejectedReplay) {
+        // Strict host refused replayed reasoning_content: remember the route and stop replaying there.
+        replayRejectedRoutes.add(routeKey)
+        continue
+      }
       if (sizeRetry) { mediaPolicy = sizeRetry; continue }
       return
     }
   }
 
-  private async *streamOnce(options: GenerateOptions, wire: { reasoning: ReasoningBuildResult; omitSampling: boolean; maxTokens: number; mediaPolicy: MediaPolicy }): AsyncIterable<StreamChunk> {
+  private async *streamOnce(options: GenerateOptions, wire: { reasoning: ReasoningBuildResult; omitSampling: boolean; maxTokens: number; mediaPolicy: MediaPolicy; replay: boolean }): AsyncIterable<StreamChunk> {
     const { reasoning } = wire
     // AI SDK v7: system messages can't go in messages, must use the `system` option (instructions)
     const systemContent = options.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n') || undefined
     const nonSystem = options.messages.filter((m) => m.role !== 'system')
+    const family = detectReasoningFamily(this.providerName, this.config.baseURL, options.model)
     const mistral = isMistralRoute(this.providerName, this.config.baseURL, options.model)
     // OpenAI official caches on a content-addressed prompt_cache_key (Hermes `_content_cache_key`); only sent to api.openai.com.
     const cacheKey = this.supportsPromptCacheKey()
@@ -261,7 +287,7 @@ export class OpenAiAdapter extends LlmAdapter {
       // `.chat()` uses the Chat Completions API (OpenAI-compatible endpoints like DeepSeek); the default model uses the Responses API
       model: this.makeModel(options.model, bodyInject),
       system: systemContent,
-      messages: await this.toModelMessages(nonSystem, options.model, options.signal, wire.mediaPolicy, mistral),
+      messages: await this.toModelMessages(nonSystem, options.model, options.signal, wire.mediaPolicy, mistral, wire.replay),
       ...(wire.omitSampling ? {} : { temperature: options.temperature ?? this.temperature }),
       ...(wire.omitSampling || this.topP === undefined ? {} : { topP: this.topP }),
       maxOutputTokens: wire.maxTokens,
@@ -389,8 +415,9 @@ export class OpenAiAdapter extends LlmAdapter {
     })
   }
 
-  /** Image content part for a vision-capable model; null when the file is missing / too large. */
-  private imagePart(img: VisionImageInput, kind: 'tool' | 'user'): Record<string, unknown> | null {
+  /** Image content part for a vision-capable model; null when the file is missing / too large.
+   *  When `shrinkBudget` is set (413 recovery), the payload is downscaled to fit that byte budget. */
+  private imagePart(img: VisionImageInput, kind: 'tool' | 'user', shrinkBudget?: number | null): Record<string, unknown> | null {
     let data = img.data
     let mediaType = img.mimeType
     if (!data && img.path) {
@@ -411,8 +438,14 @@ export class OpenAiAdapter extends LlmAdapter {
       if (!m) return null
       mediaType = mediaType ?? m[1]; data = m[2]
     }
-    if (kind === 'tool') return { type: 'file', data, mediaType: mediaType ?? 'image/png' }
-    return { type: 'image', image: data, mediaType: mediaType ?? 'image/png' }
+    let b64 = data
+    let mt = mediaType ?? 'image/png'
+    if (shrinkBudget != null) {
+      const shrunk = shrinkImageBase64(b64, mt, shrinkBudget)
+      if (shrunk) { b64 = shrunk.b64; mt = shrunk.mediaType }
+    }
+    if (kind === 'tool') return { type: 'file', data: b64, mediaType: mt }
+    return { type: 'image', image: b64, mediaType: mt }
   }
 
   /**
@@ -422,7 +455,7 @@ export class OpenAiAdapter extends LlmAdapter {
    * `vision_message_prep.py`) or a text marker pointing at `vision_analyze`. Mistral routes get
    * deterministic 9-char tool-call ids.
    */
-  private async toModelMessages(messages: readonly Message[], model?: string, signal?: AbortSignal, mediaPolicy: MediaPolicy = 'full', mistral = false): Promise<ModelMessage[]> {
+  private async toModelMessages(messages: readonly Message[], model?: string, signal?: AbortSignal, mediaPolicy: MediaPolicy = 'full', mistral = false, replayReasoning = false): Promise<ModelMessage[]> {
     const out: ModelMessage[] = []
     const allowVision = mediaPolicy !== 'none' && modelSupportsVision(model, this.vision)
     let lastUserImageIdx = -1
@@ -432,9 +465,15 @@ export class OpenAiAdapter extends LlmAdapter {
       }
     }
     const mapId = (id: string) => (mistral ? mistralToolCallId(id) : id)
+    // 413 recovery: share a total inline-image budget across every image in the request.
+    let shrinkBudget: number | null = null
+    if (mediaPolicy === 'shrink') {
+      const count = messages.reduce((n, m) => n + (m.images?.length ?? 0), 0)
+      if (count > 0) shrinkBudget = Math.max(MIN_PER_IMAGE_BYTES, Math.floor(IMAGE_SHRINK_TOTAL_BYTES / count))
+    }
     const imageParts = async (img: VisionImageInput, kind: 'tool' | 'user', allowed: boolean): Promise<Array<Record<string, unknown>>> => {
       if (allowVision && allowed) {
-        const part = this.imagePart(img, kind)
+        const part = this.imagePart(img, kind, shrinkBudget)
         return part ? [part] : []
       }
       const desc = await describeImageWithAuxModel(img, signal).catch(() => null)
@@ -475,13 +514,14 @@ export class OpenAiAdapter extends LlmAdapter {
           if (id) answered.add(id)
         }
         const calls = m.toolCalls.filter((tc) => answered.has(tc.id))
+        const reasoningPart = replayReasoning && m.reasoning ? [{ type: 'reasoning' as const, text: m.reasoning }] : []
         if (!calls.length) {
-          if (m.content) out.push({ role: 'assistant', content: [{ type: 'text' as const, text: m.content }] } as ModelMessage)
+          if (m.content || reasoningPart.length) out.push({ role: 'assistant', content: [...reasoningPart, ...(m.content ? [{ type: 'text' as const, text: m.content }] : [])] } as unknown as ModelMessage)
           continue
         }
         out.push({
           role: 'assistant',
-          content: calls.map((tc) => ({ type: 'tool-call' as const, toolCallId: mapId(tc.id), toolName: tc.name, input: tc.args })),
+          content: [...reasoningPart, ...calls.map((tc) => ({ type: 'tool-call' as const, toolCallId: mapId(tc.id), toolName: tc.name, input: tc.args }))],
         } as unknown as ModelMessage)
         let j = i + 1
         for (; j < messages.length && messages[j]!.role === 'tool'; j++) {
@@ -498,10 +538,11 @@ export class OpenAiAdapter extends LlmAdapter {
       const parts: Array<Record<string, unknown>> = [{ type: 'text', text: m.content }]
       let hasExtra = false
       if (m.images?.length && (m.role === 'user' || m.role === 'assistant')) {
-        const allowed = mediaPolicy === 'full' || mediaPolicy === 'stripTool' || (mediaPolicy === 'latestOnly' && i === lastUserImageIdx)
+        const allowed = mediaPolicy === 'full' || mediaPolicy === 'shrink' || mediaPolicy === 'stripTool' || (mediaPolicy === 'latestOnly' && i === lastUserImageIdx)
         for (const img of m.images) for (const part of await imageParts(img, 'user', allowed)) { parts.push(part); hasExtra = true }
       }
-      if (hasExtra === false) out.push({ role: m.role, content: [{ type: 'text' as const, text: m.content }] } as ModelMessage)
+      if (m.role === 'assistant' && replayReasoning && m.reasoning) parts.unshift({ type: 'reasoning' as const, text: m.reasoning })
+      if (hasExtra === false && parts.length === 1) out.push({ role: m.role, content: [{ type: 'text' as const, text: m.content }] } as ModelMessage)
       else out.push({ role: m.role, content: parts } as unknown as ModelMessage)
     }
     return out

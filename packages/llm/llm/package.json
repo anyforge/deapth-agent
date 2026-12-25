@@ -12,6 +12,8 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@deapth/cordis": "workspace:~"
+    "@deapth/cordis": "workspace:~",
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0"
   }
 }

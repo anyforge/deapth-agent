@@ -23,7 +23,7 @@ import { createHash } from 'node:crypto'
 export type WireProtocol = 'openai' | 'anthropic' | 'gemini'
 
 /** How image parts are treated on a request retry after a payload-too-large rejection (413 recovery). */
-export type MediaPolicy = 'full' | 'stripTool' | 'latestOnly' | 'none'
+export type MediaPolicy = 'full' | 'shrink' | 'stripTool' | 'latestOnly' | 'none'
 
 /** Gemini caps: published output ceiling; thinking tokens count against maxOutputTokens. */
 export const GEMINI_DEFAULT_MAX_OUTPUT_TOKENS = 65535
@@ -209,18 +209,35 @@ export function isPayloadTooLargeError(message: string, status?: number): boolea
   return /payload too large|request entity too large|request too large|content too large|image[^.]{0,60}(?:too large|too big|exceeds|maximum|limit)|exceeds[^.]{0,40}(?:size|limit|maximum|bytes)|file size[^.]{0,30}(?:exceed|limit)/i.test(message)
 }
 
+/** Whether any attached image is a PNG/JPEG payload we can downscale on a 413 (pngjs/jpeg-js). */
+export function messagesHaveShrinkableImages(messages: readonly { role: string; images?: readonly { path?: string; data?: string; mimeType?: string }[] }[]): boolean {
+  const isShrinkable = (img: { path?: string; data?: string; mimeType?: string }): boolean => {
+    const mt = String(img.mimeType ?? '').toLowerCase()
+    if (mt) return mt === 'image/png' || mt === 'image/jpeg' || mt === 'image/jpg'
+    if (img.data) return false
+    const p = String(img.path ?? '').toLowerCase()
+    return /\.(png|jpe?g)$/.test(p)
+  }
+  return messages.some((m) => m.images?.some(isShrinkable))
+}
+
 /**
- * Next media policy after a payload-too-large rejection: strip tool-result images first, then keep
- * only the newest user message's images, finally degrade to text-only markers. Returns null when
- * no step would change the request.
+ * Next media policy after a payload-too-large rejection (Hermes 413 recovery): shrink inline PNG/JPEG
+ * payloads first, then strip tool-result images, then keep only the newest user message's images,
+ * finally degrade to text-only markers. Returns null when no step would change the request.
  */
-export function nextMediaPolicy(current: MediaPolicy, messages: readonly { role: string; images?: readonly unknown[] }[]): MediaPolicy | null {
-  const order: MediaPolicy[] = ['full', 'stripTool', 'latestOnly', 'none']
+export function nextMediaPolicy(
+  current: MediaPolicy,
+  messages: readonly { role: string; images?: readonly unknown[] }[],
+  opts?: { shrinkable?: boolean },
+): MediaPolicy | null {
+  const order: MediaPolicy[] = ['full', 'shrink', 'stripTool', 'latestOnly', 'none']
   if (!messages.some((m) => m.images && m.images.length > 0)) return null
   const toolImages = messages.some((m) => m.role === 'tool' && m.images && m.images.length > 0)
   const userImageMsgs = messages.filter((m) => m.role === 'user' && m.images && m.images.length > 0).length
   for (let i = order.indexOf(current) + 1; i < order.length; i++) {
     const p = order[i]!
+    if (p === 'shrink' && opts?.shrinkable === false) continue
     if (p === 'stripTool' && !toolImages) continue
     if (p === 'latestOnly' && userImageMsgs <= 1) continue
     return p

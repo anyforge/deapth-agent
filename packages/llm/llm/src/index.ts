@@ -16,6 +16,7 @@ import { Context, Service } from '@deapth/cordis'
 export * from './reasoning.ts'
 export * from './wire-policy.ts'
 export * from './vision-fallback.ts'
+export * from './image-shrink.ts'
 
 export interface ImageAttachment {
   /** Local file path or http(s) URL; data takes precedence. */
@@ -28,6 +29,8 @@ export interface ImageAttachment {
 export interface Message {
   role: 'system' | 'user' | 'assistant' | 'tool'
   content: string
+  /** Reasoning/thinking text of an assistant message (replayed on routes that accept it — Hermes reasoning carriers). */
+  reasoning?: string
   /** Multimodal image attachments (user-message or tool-result screenshots); the adapter decides whether to send based on the model's vision capability. */
   images?: ImageAttachment[]
   /** Tool calls of an assistant message. */

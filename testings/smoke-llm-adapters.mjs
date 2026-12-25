@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { OpenAiAdapter } from '../packages/llm/llm-openai/lib/index.js'
 import { AnthropicAdapter, GeminiAdapter } from '../packages/llm/llm-native/lib/index.js'
 import { mistralToolCallId } from '../packages/llm/llm/lib/index.js'
+import { createRequire } from 'node:module'
 
 let pass = 0
 const failures = []
@@ -20,6 +21,18 @@ const check = (name, ok, detail) => {
 const dir = mkdtempSync(join(tmpdir(), 'deapth-adapter-'))
 const pngPath = join(dir, 'shot.png')
 writeFileSync(pngPath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'))
+
+const { PNG } = createRequire(new URL('../packages/llm/llm/package.json', import.meta.url))('pngjs')
+const bigPngPath = join(dir, 'big.png')
+{
+  const png = new PNG({ width: 1200, height: 1200 })
+  let seed = 7
+  for (let i = 0; i < 1200 * 1200; i++) {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
+    png.data[i * 4] = seed & 255; png.data[i * 4 + 1] = (seed >> 8) & 255; png.data[i * 4 + 2] = (seed >> 16) & 255; png.data[i * 4 + 3] = 255
+  }
+  writeFileSync(bigPngPath, PNG.sync.write(png))
+}
 
 const sse = (chunks) => new Response(chunks.map((c) => `data: ${typeof c === 'string' ? c : JSON.stringify(c)}\n\n`).join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } })
 const collect = async (adapter, opts) => {
@@ -251,14 +264,30 @@ console.log('6) OpenAiAdapter: Mistral tool-call ids, 413 image ladder, OpenAI p
     { role: 'user', content: 'and this', images: [{ path: pngPath }] },
   ]
   const r413 = await collect(new OpenAiAdapter({ apiKey: 'k', baseURL: 'https://relay.example/v1', provider: 'default', maxTokens: 1024, fetch: fetch413 }), { model: 'gpt-4o', messages: imgMsgs })
-  check('413 recovered after reducing images', r413.text === 'Hello' && r413.errors.length === 0 && sizeReqs.length === 2, { n: sizeReqs.length, errors: r413.errors.map((e) => e.message.slice(0, 80)) })
+  check('413 recovered after reducing images', r413.text === 'Hello' && r413.errors.length === 0 && sizeReqs.length === 3, { n: sizeReqs.length, errors: r413.errors.map((e) => e.message.slice(0, 80)) })
   const firstJson = JSON.stringify(sizeReqs[0]?.messages)
-  const secondJson = JSON.stringify(sizeReqs[1]?.messages)
+  const lastJson = JSON.stringify(sizeReqs[sizeReqs.length - 1]?.messages)
   const countImg = (json) => (json.match(/"type":"image_url"/g) || []).length
   check('first attempt carried both user images', countImg(firstJson) === 2, countImg(firstJson))
   const toolJson = JSON.stringify((sizeReqs[0]?.messages ?? []).filter((m) => m.role === 'tool'))
   check('tool-result image is text, never an image part', !toolJson.includes('image_url') && (toolJson.includes('[image:') || toolJson.includes('vision_analyze')), toolJson.slice(0, 200))
-  check('retry kept only the newest user image', countImg(secondJson) === 1, countImg(secondJson))
+  check('retry kept only the newest user image', countImg(lastJson) === 1, countImg(lastJson))
+
+  // shrink step: an oversized request with one big PNG retries with a re-encoded smaller payload before dropping it
+  const shrunkReqs = []
+  const fetchShrink = async (url, init) => {
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {}
+    shrunkReqs.push(body)
+    const b64 = JSON.stringify(body.messages ?? []).match(/data:image\/[a-z]+;base64,([A-Za-z0-9+/=]+)/)
+    const bytes = b64 ? Math.floor((b64[1].length * 3) / 4) : 0
+    if (bytes > 4 * 1024 * 1024) return new Response(JSON.stringify({ error: { message: 'image too large', type: 'invalid_request_error' } }), { status: 413, headers: { 'content-type': 'application/json' } })
+    return oaOk()
+  }
+  const shrinkRes = await collect(new OpenAiAdapter({ apiKey: 'k', baseURL: 'https://relay.example/v1', provider: 'default', maxTokens: 1024, fetch: fetchShrink }), { model: 'gpt-4o', messages: [{ role: 'user', content: 'big', images: [{ path: bigPngPath }] }] })
+  check('413 retried with a shrunk image (same image kept)', shrinkRes.text === 'Hello' && shrinkRes.errors.length === 0 && shrunkReqs.length === 2, { n: shrunkReqs.length, errors: shrinkRes.errors.map((e) => e.message.slice(0, 80)) })
+  const firstImg = JSON.stringify(shrunkReqs[0]?.messages ?? []).length
+  const secondImg = JSON.stringify(shrunkReqs[1]?.messages ?? []).length
+  check('second attempt payload is smaller', secondImg < firstImg, { firstImg, secondImg })
 
   // prompt_cache_key only for api.openai.com (official)
   await collect(new OpenAiAdapter({ apiKey: 'k', baseURL: '', provider: 'openai', maxTokens: 1024, fetch: fetchMock }), { model: 'gpt-4o', messages: [{ role: 'user', content: 'hi' }], sessionId: 'sess-1' })
@@ -267,6 +296,46 @@ console.log('6) OpenAiAdapter: Mistral tool-call ids, 413 image ladder, OpenAI p
   await collect(new OpenAiAdapter({ apiKey: 'k', baseURL: 'https://relay.example/v1', provider: 'default', maxTokens: 1024, fetch: fetchMock }), { model: 'm1', messages: [{ role: 'user', content: 'hi' }], sessionId: 'sess-1' })
   const relay = reqs[reqs.length - 1]
   check('generic relay gets no prompt_cache_key', !('prompt_cache_key' in relay), Object.keys(relay))
+}
+
+console.log('7) reasoning replay (DeepSeek carriers) and strict-host fallback')
+{
+  const reqs = []
+  const fetchMock = async (url, init) => {
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {}
+    reqs.push(body)
+    return oaOk()
+  }
+  const withThinking = [
+    { role: 'user', content: 'hi' },
+    { role: 'assistant', content: '', reasoning: 'R1 thought', toolCalls: [{ id: 't1', name: 'read_file', args: {} }] },
+    { role: 'tool', content: 'ok', toolCallId: 't1', name: 'read_file' },
+    { role: 'user', content: 'now?' },
+  ]
+  await collect(new OpenAiAdapter({ apiKey: 'k', baseURL: 'https://api.deepseek.com/v1', provider: 'deepseek', maxTokens: 1024, fetch: fetchMock }), { model: 'deepseek-flash', messages: withThinking })
+  const deep = reqs[reqs.length - 1]
+  const deepAsst = deep.messages.find((m) => m.role === 'assistant')
+  check('DeepSeek route replays assistant reasoning as reasoning_content', deepAsst?.reasoning_content === 'R1 thought', deepAsst && Object.keys(deepAsst))
+
+  await collect(new OpenAiAdapter({ apiKey: 'k', baseURL: 'https://relay.example/v1', provider: 'default', maxTokens: 1024, fetch: fetchMock }), { model: 'gpt-4o', messages: withThinking })
+  const generic = reqs[reqs.length - 1]
+  const genAsst = generic.messages.find((m) => m.role === 'assistant')
+  check('non-DeepSeek route never replays reasoning', genAsst && !('reasoning_content' in genAsst), genAsst && Object.keys(genAsst))
+
+  // strict host rejects reasoning_content once → remembered, retried without it
+  const strictReqs = []
+  const fetchStrict = async (url, init) => {
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {}
+    strictReqs.push(body)
+    const hasReplay = JSON.stringify(body.messages ?? []).includes('reasoning_content')
+    if (hasReplay) return new Response(JSON.stringify({ error: { message: "property 'reasoning_content' does not exist", type: 'invalid_request_error' } }), { status: 400, headers: { 'content-type': 'application/json' } })
+    return oaOk()
+  }
+  const strictAdapter = new OpenAiAdapter({ apiKey: 'k', baseURL: 'https://relay-ds.example/v1', provider: 'default', maxTokens: 1024, fetch: fetchStrict })
+  const rStrict = await collect(strictAdapter, { model: 'deepseek-flash', messages: withThinking })
+  check('strict host replay rejection retried without reasoning', rStrict.text === 'Hello' && rStrict.errors.length === 0 && strictReqs.length === 2, { n: strictReqs.length, errors: rStrict.errors.map((e) => e.message.slice(0, 80)) })
+  const rStrict2 = await collect(strictAdapter, { model: 'deepseek-flash', messages: withThinking })
+  check('next call skips replay outright', rStrict2.text === 'Hello' && strictReqs.length === 3 && !JSON.stringify(strictReqs[2]?.messages ?? []).includes('reasoning_content'))
 }
 
 rmSync(dir, { recursive: true, force: true })
