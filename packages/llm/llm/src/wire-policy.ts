@@ -18,7 +18,12 @@
  *   chat-completions wire.
  */
 
+import { createHash } from 'node:crypto'
+
 export type WireProtocol = 'openai' | 'anthropic' | 'gemini'
+
+/** How image parts are treated on a request retry after a payload-too-large rejection (413 recovery). */
+export type MediaPolicy = 'full' | 'stripTool' | 'latestOnly' | 'none'
 
 /** Gemini caps: published output ceiling; thinking tokens count against maxOutputTokens. */
 export const GEMINI_DEFAULT_MAX_OUTPUT_TOKENS = 65535
@@ -174,4 +179,57 @@ export function normalizeProtocolBaseUrl(protocol: WireProtocol, baseURL?: strin
     } catch { return noSlash }
   }
   return raw || undefined
+}
+
+
+/** Mistral routes (host or model family) require tool-call ids matching ^[A-Za-z0-9]{9}$. */
+export function isMistralRoute(provider?: string, baseURL?: string, model?: string): boolean {
+  const m = bareModelId(model)
+  const p = String(provider ?? '').toLowerCase()
+  const u = String(baseURL ?? '').toLowerCase()
+  if (u.includes('mistral.ai')) return true
+  if (p.includes('mistral')) return true
+  return /(mistral|magistral|mixtral|devstral|codestral|ministral|pixtral|voxtral)/.test(m)
+}
+
+const MISTRAL_ID_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+
+/** Deterministic 9-char [A-Za-z0-9] tool-call id for Mistral (same source id → same 9 chars, so cache prefixes stay stable). */
+export function mistralToolCallId(sourceId: string): string {
+  const h = createHash('sha256').update(String(sourceId)).digest()
+  let out = ''
+  for (let i = 0; i < 9; i++) out += MISTRAL_ID_ALPHABET[(h[i] ?? 0) % MISTRAL_ID_ALPHABET.length]
+  return out
+}
+
+/** Whether an error is a payload-too-large / image-too-large rejection (Hermes's 413 recovery classifier). */
+export function isPayloadTooLargeError(message: string, status?: number): boolean {
+  if (status === 413) return true
+  if (status !== 400 && status !== 422) return false
+  return /payload too large|request entity too large|request too large|content too large|image[^.]{0,60}(?:too large|too big|exceeds|maximum|limit)|exceeds[^.]{0,40}(?:size|limit|maximum|bytes)|file size[^.]{0,30}(?:exceed|limit)/i.test(message)
+}
+
+/**
+ * Next media policy after a payload-too-large rejection: strip tool-result images first, then keep
+ * only the newest user message's images, finally degrade to text-only markers. Returns null when
+ * no step would change the request.
+ */
+export function nextMediaPolicy(current: MediaPolicy, messages: readonly { role: string; images?: readonly unknown[] }[]): MediaPolicy | null {
+  const order: MediaPolicy[] = ['full', 'stripTool', 'latestOnly', 'none']
+  if (!messages.some((m) => m.images && m.images.length > 0)) return null
+  const toolImages = messages.some((m) => m.role === 'tool' && m.images && m.images.length > 0)
+  const userImageMsgs = messages.filter((m) => m.role === 'user' && m.images && m.images.length > 0).length
+  for (let i = order.indexOf(current) + 1; i < order.length; i++) {
+    const p = order[i]!
+    if (p === 'stripTool' && !toolImages) continue
+    if (p === 'latestOnly' && userImageMsgs <= 1) continue
+    return p
+  }
+  return null
+}
+
+/** Content-addressed `prompt_cache_key` for OpenAI official (Hermes `_content_cache_key`): stable per static prefix + scope. */
+export function promptCacheKey(opts: { system?: string; tools?: readonly { name?: string; description?: string; parameters?: unknown }[]; sessionId?: string }): string {
+  const tools = (opts.tools ?? []).map((t) => [t.name ?? '', t.description ?? '', t.parameters ?? null])
+  return createHash('sha256').update(JSON.stringify([String(opts.system ?? ''), tools, String(opts.sessionId ?? '')])).digest('hex').slice(0, 48)
 }

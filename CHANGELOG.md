@@ -7,7 +7,9 @@ All changes are recorded here. Version `1.x.x`: minor bumps for big changes, pat
 ### Added
 
 - **Native Anthropic (Messages API) and Google Gemini adapters** (`@deapth/llm-native`, built on `@ai-sdk/anthropic` / `@ai-sdk/google`) plus `model.api_mode: auto | openai | anthropic | gemini`. `auto` picks the wire from the provider label and `base_url` host — `api.anthropic.com` → Anthropic, `generativelanguage.googleapis.com` / `aiplatform.googleapis.com` → Gemini, anything else (including LiteLLM and other gateways that translate to OpenAI format) stays on OpenAI chat completions. `model.test` / `model.detect` list models with each protocol's auth (Anthropic `x-api-key` + `anthropic-version`, Gemini `x-goog-api-key`, `models/` prefix stripped).
-- **Vision fallback for non-vision models** (Hermes `vision_message_prep.py`): images are replaced by a cached description from the auxiliary vision model (`DEAPTH_VISION_MODEL`), or by a text marker pointing at `vision_analyze` when no auxiliary vision model is configured. Vision tools and the adapter now agree on the active model's capability.
+- **Vision fallback for non-vision models** (Hermes `vision_message_prep.py`): images are replaced by a cached description from the auxiliary vision model (`DEAPTH_VISION_MODEL`), or by a text marker pointing at `vision_analyze` when no auxiliary vision model is configured. Vision tools and the adapter now agree on the active model's capability. On the OpenAI wire, tool-result images are always turned into text descriptions (chat completions has no image part inside tool messages).
+- **models.dev catalog metadata**: `model.test` consults the cached models.dev catalog (`~/.deapth/states/cache/models-dev.json`, 24 h) for context window / max output / vision before falling back to heuristics.
+- `testings/smoke-reasoning.mjs` (38), `testings/smoke-llm-wire.mjs` (70), `testings/smoke-llm-adapters.mjs` (43).
 
 ### Changed
 
@@ -17,12 +19,14 @@ All changes are recorded here. Version `1.x.x`: minor bumps for big changes, pat
   - Groq → `default`, Ollama → `think: false` when off, Kimi K3 (`medium→high`, `xhigh→max`) / K2, GLM-5.2 / 5.3, MiniMax-M4 (never `none`), Ox-Alpha own ladders; OpenAI reasoning models `low..xhigh` (`minimal→low`); OpenRouter `reasoning.effort`;
   - Anthropic: unified reasoning option (adaptive thinking + `output_config.effort` for Claude 4.6+, `budget_tokens` 4000/8000/16000/32000 for legacy Claude 3 / 4.0–4.5); Gemini: `thinkingConfig` (`thinkingBudget` for 2.5, `thinkingLevel` for 3/4, `includeThoughts`);
   - a route that answers 400/422 to reasoning fields is remembered and retried once without them.
-- **Sampling & budgets**: temperature/top_p are omitted up-front for OpenAI reasoning families, Claude Opus 4.7+ and Gemini 3.6+ (and retried without them when a route answers "unsupported temperature"); output-token budget is resolved once per request — Gemini thinking raises `maxOutputTokens` to the 65535 ceiling (thinking tokens bill against it), Anthropic keeps `max_tokens = answer budget + thinking budget` above the thinking budget, and everything is clamped by the detected max output / context window.
+- **Sampling and budgets**: temperature/top_p are omitted up-front for OpenAI reasoning families, Claude Opus 4.7+ and Gemini 3.6+ (and retried without them when a route answers "unsupported temperature"); output-token budget is resolved once per request — Gemini thinking raises `maxOutputTokens` to the 65535 ceiling (thinking tokens bill against it), Anthropic keeps `max_tokens = answer budget + thinking budget` above the thinking budget, and everything is clamped by the detected max output / context window.
 - **Vision gating** honours explicit capability (`model.vision`, `model_capabilities`) over the model-name heuristic; existing `vision:false` / detected flags now actually govern image parts and `DEAPTH_VISION_MODEL` selection.
+- **Request recovery and compat**: payload-too-large (413 / oversized-image 400) requests retry down a media ladder — drop tool images, keep only the newest user message's images, finally text markers; Mistral routes get deterministic 9-char tool-call ids; official OpenAI requests carry a content-addressed `prompt_cache_key`.
 
 ### Fixed
 
 - **No thinking for DeepSeek models on generic OpenAI-compatible endpoints** (`provider: default` + own `base_url`, e.g. `deepseek-flash`): the official OpenAI chat parser drops `reasoning_content` stream deltas, so no thinking events were emitted or persisted. Every non-official endpoint now goes through `@ai-sdk/openai-compatible`, which parses `reasoning_content` / `reasoning` into thinking — no provider label or model-name special case needed.
+- Empty `base_url: ""` no longer crashes client construction (treated as unset / official default).
 
 ## [1.0.3] - 2026-12-25
 

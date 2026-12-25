@@ -4,7 +4,7 @@
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { omitsSamplingParams, heuristicVisionSupport, modelSupportsVision, resolveMaxOutputTokens, resolveProtocol, normalizeProtocolBaseUrl, loadImageBase64, imageMarkerText, describeImageWithAuxModel, GEMINI_DEFAULT_MAX_OUTPUT_TOKENS } from '../packages/llm/llm/lib/index.js'
+import { omitsSamplingParams, heuristicVisionSupport, modelSupportsVision, resolveMaxOutputTokens, resolveProtocol, normalizeProtocolBaseUrl, loadImageBase64, imageMarkerText, describeImageWithAuxModel, GEMINI_DEFAULT_MAX_OUTPUT_TOKENS, isMistralRoute, mistralToolCallId, isPayloadTooLargeError, nextMediaPolicy, promptCacheKey } from '../packages/llm/llm/lib/index.js'
 
 let pass = 0
 const failures = []
@@ -98,6 +98,39 @@ console.log('6) image loading & aux-vision fallback')
   const marker = imageMarkerText({ path: png })
   check('marker names file + vision_analyze', marker.includes('shot.png') && marker.includes('vision_analyze'))
   rmSync(dir, { recursive: true, force: true })
+}
+
+console.log('7) Mistral tool ids, 413 media ladder, prompt_cache_key')
+{
+  const id1 = mistralToolCallId('call_1234567890abcdef')
+  check('mistral id is 9 alphanumeric chars', /^[A-Za-z0-9]{9}$/.test(id1), id1)
+  check('mistral id is deterministic', mistralToolCallId('call_1234567890abcdef') === id1)
+  check('different calls map to different ids', mistralToolCallId('call_a') !== mistralToolCallId('call_b'))
+  check('mistral route by model', isMistralRoute('default', 'https://relay.example/v1', 'codestral-latest') === true)
+  check('mistral route by host', isMistralRoute('', 'https://api.mistral.ai/v1', 'm') === true)
+  check('non-mistral route', isMistralRoute('default', 'https://relay.example/v1', 'gpt-4o') === false)
+
+  check('413 is a payload error', isPayloadTooLargeError('Request Entity Too Large', 413) === true)
+  check('Anthropic oversized image error matches', isPayloadTooLargeError('messages.1.content.0.image.source.base64.data: image exceeds 5 MB maximum: 6291456 bytes > 5242880 bytes', 400) === true)
+  check('context-length error is not a payload error', isPayloadTooLargeError('maximum context length is 128000 tokens', 400) === false)
+  check('rate limit is not a payload error', isPayloadTooLargeError('rate limit exceeded', 429) === false)
+
+  const msgs = (roles) => roles.map((r) => ({ role: r.role, images: r.images ? [{}] : undefined }))
+  const withTool = msgs([{ role: 'user', images: true }, { role: 'tool', images: true }, { role: 'user' }])
+  check('ladder: full → stripTool', nextMediaPolicy('full', withTool) === 'stripTool')
+  check('ladder: stripTool → none when only one user image message', nextMediaPolicy('stripTool', withTool) === 'none')
+  check('ladder: latestOnly → none', nextMediaPolicy('latestOnly', withTool) === 'none')
+  check('ladder ends', nextMediaPolicy('none', withTool) === null)
+  const twoUser = msgs([{ role: 'user', images: true }, { role: 'user', images: true }])
+  check('ladder skips stripTool without tool images', nextMediaPolicy('full', twoUser) === 'latestOnly')
+  const oneUser = msgs([{ role: 'user', images: true }])
+  check('ladder skips to none with one user image', nextMediaPolicy('full', oneUser) === 'none')
+  check('ladder no images → null', nextMediaPolicy('full', msgs([{ role: 'user' }])) === null)
+
+  const k1 = promptCacheKey({ system: 'sys', tools: [{ name: 't', parameters: { a: 1 } }], sessionId: 's1' })
+  check('cache key is 48 hex chars', /^[0-9a-f]{48}$/.test(k1), k1)
+  check('cache key stable', promptCacheKey({ system: 'sys', tools: [{ name: 't', parameters: { a: 1 } }], sessionId: 's1' }) === k1)
+  check('cache key differs by session', promptCacheKey({ system: 'sys', tools: [], sessionId: 's2' }) !== promptCacheKey({ system: 'sys', tools: [], sessionId: 's1' }))
 }
 
 if (failures.length) { console.log(`\n${failures.length} failure(s): ${failures.join(', ')}`); process.exit(1) }

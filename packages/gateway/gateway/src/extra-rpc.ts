@@ -172,6 +172,76 @@ async function listProviderModels(protocol: 'openai' | 'anthropic' | 'gemini', b
   }
 }
 
+/**
+ * models.dev catalog (adapted from Hermes `agent/models_dev.py`): context window, max output,
+ * vision (input modalities) and reasoning flags for known providers. Cached on disk for 24h in
+ * `~/.deapth/states/cache/models-dev.json`; silently unavailable offline → heuristics stay in charge.
+ */
+function modelsDevProviderId(slug: string, base: string): string {
+  const s = slug.toLowerCase()
+  const u = base.toLowerCase()
+  if (s === 'anthropic' || s === 'claude' || u.includes('anthropic.com')) return 'anthropic'
+  if (s === 'openai' || u.includes('api.openai.com')) return 'openai'
+  if (s === 'gemini' || s === 'google' || s === 'vertex' || s === 'vertex-ai' || u.includes('googleapis.com')) return 'google'
+  if (s === 'openrouter' || u.includes('openrouter.ai')) return 'openrouter'
+  if (s === 'deepseek' || u.includes('deepseek.com')) return 'deepseek'
+  if (s === 'groq' || u.includes('groq.com')) return 'groq'
+  if (s === 'mistral' || u.includes('mistral.ai')) return 'mistral'
+  if (s === 'xai' || u.includes('x.ai')) return 'xai'
+  if (s === 'qwen' || s === 'dashscope' || u.includes('dashscope')) return 'alibaba'
+  if (s === 'moonshot' || s === 'kimi' || u.includes('moonshot')) return 'moonshotai'
+  return s || 'unknown'
+}
+
+const modelsDevMem: { at: number; data: Record<string, any> | null } = { at: 0, data: null }
+
+async function loadModelsDevCatalog(): Promise<Record<string, any> | null> {
+  const home = process.env.DEAPTH_HOME || join(homedir(), '.deapth')
+  const cachePath = join(home, 'states', 'cache', 'models-dev.json')
+  const now = Date.now()
+  if (modelsDevMem.data && now - modelsDevMem.at < 60 * 60 * 1000) return modelsDevMem.data
+  try {
+    if (existsSync(cachePath) && now - statSync(cachePath).mtimeMs < 24 * 60 * 60 * 1000) {
+      const data = JSON.parse(readFileSync(cachePath, 'utf8')) as Record<string, any>
+      modelsDevMem.at = now; modelsDevMem.data = data
+      return data
+    }
+  } catch { /* fall through to fetch */ }
+  try {
+    const res = await fetch('https://models.dev/api.json', { signal: AbortSignal.timeout(6000) })
+    if (!res.ok) return modelsDevMem.data ?? null
+    const data = await res.json() as Record<string, any>
+    try { mkdirSync(join(home, 'states', 'cache'), { recursive: true }); writeFileSync(cachePath, JSON.stringify(data)) } catch { /* best effort */ }
+    modelsDevMem.at = now; modelsDevMem.data = data
+    return data
+  } catch { return modelsDevMem.data ?? null }
+}
+
+async function modelsDevCaps(slug: string, base: string, model: string): Promise<{ vision?: boolean; context_length?: number; max_output_tokens?: number } | null> {
+  const cat = await loadModelsDevCatalog()
+  if (!cat) return null
+  const pid = modelsDevProviderId(slug, base)
+  const provider = cat[pid] ?? Object.values(cat).find((p: any) => String(p?.id ?? '').toLowerCase() === pid) as any
+  const models = provider?.models
+  if (!models || typeof models !== 'object') return null
+  const want = model.toLowerCase()
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '')
+  let entry: any = models[model]
+  if (!entry) {
+    const key = Object.keys(models).find((k) => k.toLowerCase() === want || norm(k) === norm(want))
+    if (key) entry = models[key]
+  }
+  if (!entry) return null
+  const input: string[] = Array.isArray(entry?.modalities?.input) ? entry.modalities.input.map(String) : []
+  const ctx = Number(entry?.limit?.context ?? 0)
+  const out = Number(entry?.limit?.output ?? 0)
+  return {
+    ...(input.length ? { vision: input.some((x) => /image/i.test(x)) } : {}),
+    ...(ctx > 0 ? { context_length: ctx } : {}),
+    ...(out > 0 ? { max_output_tokens: out } : {}),
+  }
+}
+
 function inferModelCaps(model: string, modelCfg: Record<string, any>, live?: any): { vision: boolean; context_length: number; max_output_tokens: number; visionSource: string; contextSource: string; outputSource: string } {
   const name = String(model || '').toLowerCase()
   const liveMods = Array.isArray(live?.architecture?.input_modalities) ? live.architecture.input_modalities.map(String) : (Array.isArray(live?.input_modalities) ? live.input_modalities.map(String) : [])
@@ -1401,7 +1471,14 @@ export async function handleExtraRpc(b: ExtraRpcBridge, method: string, params: 
         if (!listed.ok) return ok({ ok: false, provider: slug, model, base_url: base, status: listed.status, latency_ms, error: listed.error, ...resolveCapsWithStored(model, pconf) })
         const names = listed.names
         const hit = listed.entries.find((x: any) => String(x?.id ?? x?.name ?? '').replace(/^models\//, '') === model)
-        const caps = inferModelCaps(model, pconf, hit ?? undefined)
+        const caps0 = inferModelCaps(model, pconf, hit ?? undefined)
+        const devCaps = await modelsDevCaps(slug, base, model)
+        const caps = devCaps ? {
+          ...caps0,
+          ...(caps0.visionSource === 'heuristic' && typeof devCaps.vision === 'boolean' ? { vision: devCaps.vision, visionSource: 'catalog' } : {}),
+          ...(caps0.contextSource === 'heuristic' && devCaps.context_length ? { context_length: devCaps.context_length, contextSource: 'catalog' } : {}),
+          ...(caps0.outputSource === 'heuristic' && devCaps.max_output_tokens ? { max_output_tokens: devCaps.max_output_tokens, outputSource: 'catalog' } : {}),
+        } : caps0
         const persistedModels = Array.isArray(pconf.models) && pconf.models.length >= names.length ? pconf.models : names
         if (names.length && b.patchConfig) { b.patchConfig(isMain ? ['model', 'models'] : ['model_providers', slug, 'models'], persistedModels); if (isMain && !pconf.model) b.patchConfig(['model', 'model'], names[0]); if (!isMain && !pconf.model) b.patchConfig(['model_providers', slug, 'models'], persistedModels) }
         persistModelCaps(b, cfg, slug, isMain, model, caps)

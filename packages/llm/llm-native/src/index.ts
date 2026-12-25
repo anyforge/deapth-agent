@@ -35,6 +35,11 @@ import {
   describeImageWithAuxModel,
   imageMarkerText,
   resolveModelOverride,
+  isMistralRoute,
+  mistralToolCallId,
+  isPayloadTooLargeError,
+  nextMediaPolicy,
+  type MediaPolicy,
   type GenerateOptions,
   type Message,
   type StreamChunk,
@@ -169,7 +174,8 @@ export class NativeAdapter extends LlmAdapter {
     const routeKey = `${this.protocol}|${this.providerName}|${this.config.baseURL ?? ''}|${options.model}`
     let omitSampling = samplingRejectedRoutes.has(routeKey) || omitsSamplingParams(options.model)
     let dropReasoning = reasoningRejectedRoutes.has(routeKey)
-    for (let attempt = 0; attempt < 3; attempt++) {
+    let mediaPolicy: MediaPolicy = 'full'
+    for (let attempt = 0; attempt < 6; attempt++) {
       const canon = dropReasoning ? null : normalizeEffort(rawEffort)
       const reasoningOn = Boolean(canon && canon !== 'off')
       const legacyBudget = dropReasoning ? null : this.manualThinkingBudget(options.model, rawEffort)
@@ -186,26 +192,33 @@ export class NativeAdapter extends LlmAdapter {
       let produced = false
       let rejectedReasoning = false
       let rejectedSampling = false
-      for await (const chunk of this.streamOnce(options, { canon, reasoningOn, omitSampling, maxTokens, budget })) {
+      let sizeRetry: MediaPolicy | null = null
+      for await (const chunk of this.streamOnce(options, { canon, reasoningOn, omitSampling, maxTokens, budget, mediaPolicy })) {
         if (chunk.type === 'error' && !produced) {
           if (!dropReasoning && canon && isReasoningRejection(chunk.message, chunk.status)) { rejectedReasoning = true; break }
           if (!omitSampling && isSamplingRejection(chunk.message, chunk.status)) { rejectedSampling = true; break }
+          if (mediaPolicy !== 'none' && isPayloadTooLargeError(chunk.message, chunk.status)) {
+            const next = nextMediaPolicy(mediaPolicy, options.messages)
+            if (next) { sizeRetry = next; break }
+          }
         }
         if (chunk.type === 'text-delta' || chunk.type === 'reasoning-delta' || chunk.type === 'tool-call') produced = true
         yield chunk
       }
       if (rejectedReasoning) { reasoningRejectedRoutes.add(routeKey); dropReasoning = true; continue }
       if (rejectedSampling) { samplingRejectedRoutes.add(routeKey); omitSampling = true; continue }
+      if (sizeRetry) { mediaPolicy = sizeRetry; continue }
       return
     }
   }
 
   private async *streamOnce(
     options: GenerateOptions,
-    wire: { canon: ReturnType<typeof normalizeEffort> | null; reasoningOn: boolean; omitSampling: boolean; maxTokens: number; budget: number | null },
+    wire: { canon: ReturnType<typeof normalizeEffort> | null; reasoningOn: boolean; omitSampling: boolean; maxTokens: number; budget: number | null; mediaPolicy: MediaPolicy },
   ): AsyncIterable<StreamChunk> {
     const systemContent = options.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n') || undefined
     const nonSystem = options.messages.filter((m) => m.role !== 'system')
+    const mistral = isMistralRoute(this.providerName, this.config.baseURL, options.model)
     // Anthropic: adaptive/newer Claude takes the unified `reasoning` option; legacy manual-thinking Claude gets an
     // explicit budget_tokens (Hermes table) so the budget doesn't depend on the model's own max-output constant.
     const useManualThinking = this.protocol === 'anthropic' && this.isLegacyManualClaude(options.model)
@@ -218,7 +231,7 @@ export class NativeAdapter extends LlmAdapter {
     const result = streamText({
       model: this.makeModel(options.model),
       system: systemContent,
-      messages: await this.toModelMessages(nonSystem, options.model, options.signal),
+      messages: await this.toModelMessages(nonSystem, options.model, options.signal, wire.mediaPolicy, mistral),
       ...(wire.omitSampling ? {} : { temperature: options.temperature ?? this.temperature }),
       ...(wire.omitSampling || this.topP === undefined ? {} : { topP: this.topP }),
       maxOutputTokens: wire.maxTokens,
@@ -349,11 +362,18 @@ export class NativeAdapter extends LlmAdapter {
     return { type: 'image', image: data, mediaType: mediaType ?? 'image/png' }
   }
 
-  private async toModelMessages(messages: readonly Message[], model?: string, signal?: AbortSignal): Promise<ModelMessage[]> {
+  private async toModelMessages(messages: readonly Message[], model?: string, signal?: AbortSignal, mediaPolicy: MediaPolicy = 'full', mistral = false): Promise<ModelMessage[]> {
     const out: ModelMessage[] = []
-    const allowVision = modelSupportsVision(model, this.vision)
-    const imageParts = async (img: VisionImageInput, kind: 'tool' | 'user'): Promise<Array<Record<string, unknown>>> => {
-      if (allowVision) {
+    const allowVision = mediaPolicy !== 'none' && modelSupportsVision(model, this.vision)
+    let lastUserImageIdx = -1
+    if (mediaPolicy === 'latestOnly') {
+      for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i]!.role === 'user' && messages[i]!.images?.length) { lastUserImageIdx = i; break }
+      }
+    }
+    const mapId = (id: string) => (mistral ? mistralToolCallId(id) : id)
+    const imageParts = async (img: VisionImageInput, kind: 'tool' | 'user', allowed: boolean): Promise<Array<Record<string, unknown>>> => {
+      if (allowVision && allowed) {
         const part = this.imagePart(img, kind)
         return part ? [part] : []
       }
@@ -362,10 +382,11 @@ export class NativeAdapter extends LlmAdapter {
     }
     const toolMsg = async (m: Message): Promise<ModelMessage> => {
       const value: Array<Record<string, unknown>> = [{ type: 'text', text: m.content }]
-      if (m.images?.length) for (const img of m.images) for (const part of await imageParts(img, 'tool')) value.push(part)
+      const allowToolImages = allowVision && mediaPolicy === 'full'
+      if (m.images?.length) for (const img of m.images) for (const part of await imageParts(img, 'tool', allowToolImages)) value.push(part)
       return ({
         role: 'tool',
-        content: [{ type: 'tool-result' as const, toolCallId: m.toolCallId ?? '', toolName: m.name ?? 'tool', output: { type: 'content' as const, value } }],
+        content: [{ type: 'tool-result' as const, toolCallId: mapId(m.toolCallId ?? ''), toolName: m.name ?? 'tool', output: { type: 'content' as const, value } }],
       }) as unknown as ModelMessage
     }
     for (let i = 0; i < messages.length; i++) {
@@ -383,7 +404,7 @@ export class NativeAdapter extends LlmAdapter {
         }
         out.push({
           role: 'assistant',
-          content: calls.map((tc) => ({ type: 'tool-call' as const, toolCallId: tc.id, toolName: tc.name, input: tc.args })),
+          content: calls.map((tc) => ({ type: 'tool-call' as const, toolCallId: mapId(tc.id), toolName: tc.name, input: tc.args })),
         } as unknown as ModelMessage)
         let j = i + 1
         for (; j < messages.length && messages[j]!.role === 'tool'; j++) {
@@ -397,7 +418,8 @@ export class NativeAdapter extends LlmAdapter {
       const parts: Array<Record<string, unknown>> = [{ type: 'text', text: m.content }]
       let hasExtra = false
       if (m.images?.length && (m.role === 'user' || m.role === 'assistant')) {
-        for (const img of m.images) for (const part of await imageParts(img, 'user')) { parts.push(part); hasExtra = true }
+        const allowed = mediaPolicy === 'full' || mediaPolicy === 'stripTool' || (mediaPolicy === 'latestOnly' && i === lastUserImageIdx)
+        for (const img of m.images) for (const part of await imageParts(img, 'user', allowed)) { parts.push(part); hasExtra = true }
       }
       if (!hasExtra) out.push({ role: m.role, content: [{ type: 'text' as const, text: m.content }] } as ModelMessage)
       else out.push({ role: m.role, content: parts } as unknown as ModelMessage)

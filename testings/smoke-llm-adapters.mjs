@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { OpenAiAdapter } from '../packages/llm/llm-openai/lib/index.js'
 import { AnthropicAdapter, GeminiAdapter } from '../packages/llm/llm-native/lib/index.js'
+import { mistralToolCallId } from '../packages/llm/llm/lib/index.js'
 
 let pass = 0
 const failures = []
@@ -207,6 +208,65 @@ console.log('5) GeminiAdapter: streamGenerateContent, x-goog-api-key, thinkingCo
   await collect(adapter, { model: 'gemini-3.6-pro', messages: [{ role: 'user', content: 'hi' }] })
   const g36 = reqs[reqs.length - 1]
   check('gemini-3.6+ omits temperature/top_p', !('temperature' in (g36?.body.generationConfig ?? {})) && !('topP' in (g36?.body.generationConfig ?? {})), g36?.body.generationConfig)
+}
+
+console.log('6) OpenAiAdapter: Mistral tool-call ids, 413 image ladder, OpenAI prompt_cache_key')
+{
+  // Mistral: tool call ids become deterministic 9-char ids on both assistant tool_calls and tool results
+  const reqs = []
+  const fetchMock = async (url, init) => {
+    reqs.push(typeof init?.body === 'string' ? JSON.parse(init.body) : {})
+    return oaOk()
+  }
+  const toolMsgs = [
+    { role: 'user', content: 'read it' },
+    { role: 'assistant', content: '', toolCalls: [{ id: 'call_abcdefghijklmnop', name: 'read_file', args: { path: 'x' } }] },
+    { role: 'tool', content: 'file body', toolCallId: 'call_abcdefghijklmnop', name: 'read_file' },
+  ]
+  await collect(new OpenAiAdapter({ apiKey: 'k', baseURL: 'https://api.mistral.ai/v1', provider: 'mistral', maxTokens: 1024, fetch: fetchMock }), { model: 'mistral-large-latest', messages: toolMsgs })
+  const mm = reqs[reqs.length - 1]
+  const asst = mm.messages.find((m) => m.role === 'assistant')
+  const tool = mm.messages.find((m) => m.role === 'tool')
+  const got = asst?.tool_calls?.[0]?.id
+  check('mistral tool_call id rewritten to 9 chars', /^[A-Za-z0-9]{9}$/.test(got ?? '') && got === mistralToolCallId('call_abcdefghijklmnop'), got)
+  check('mistral tool result carries the same rewritten id', tool?.tool_call_id === got, { toolId: tool?.tool_call_id, got })
+  await collect(new OpenAiAdapter({ apiKey: 'k', baseURL: 'https://relay.example/v1', provider: 'default', maxTokens: 1024, fetch: fetchMock }), { model: 'gpt-4o', messages: toolMsgs })
+  const normal = reqs[reqs.length - 1]
+  const normalAsst = normal.messages.find((m) => m.role === 'assistant')
+  check('non-Mistral route keeps original tool ids', normalAsst?.tool_calls?.[0]?.id === 'call_abcdefghijklmnop', normalAsst?.tool_calls)
+
+  // 413 ladder (OpenAI wire): tool-result images are text; an oversized request retries keeping only the newest user image
+  const sizeReqs = []
+  const fetch413 = async (url, init) => {
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {}
+    sizeReqs.push(body)
+    const imageCount = (JSON.stringify(body.messages ?? []).match(/"type":"image_url"/g) || []).length
+    if (imageCount >= 2) return new Response(JSON.stringify({ error: { message: 'Request Entity Too Large', type: 'invalid_request_error' } }), { status: 413, headers: { 'content-type': 'application/json' } })
+    return oaOk()
+  }
+  const imgMsgs = [
+    { role: 'user', content: 'look', images: [{ path: pngPath }] },
+    { role: 'assistant', content: '', toolCalls: [{ id: 't1', name: 'screenshot', args: {} }] },
+    { role: 'tool', content: 'shot', toolCallId: 't1', name: 'screenshot', images: [{ path: pngPath }] },
+    { role: 'user', content: 'and this', images: [{ path: pngPath }] },
+  ]
+  const r413 = await collect(new OpenAiAdapter({ apiKey: 'k', baseURL: 'https://relay.example/v1', provider: 'default', maxTokens: 1024, fetch: fetch413 }), { model: 'gpt-4o', messages: imgMsgs })
+  check('413 recovered after reducing images', r413.text === 'Hello' && r413.errors.length === 0 && sizeReqs.length === 2, { n: sizeReqs.length, errors: r413.errors.map((e) => e.message.slice(0, 80)) })
+  const firstJson = JSON.stringify(sizeReqs[0]?.messages)
+  const secondJson = JSON.stringify(sizeReqs[1]?.messages)
+  const countImg = (json) => (json.match(/"type":"image_url"/g) || []).length
+  check('first attempt carried both user images', countImg(firstJson) === 2, countImg(firstJson))
+  const toolJson = JSON.stringify((sizeReqs[0]?.messages ?? []).filter((m) => m.role === 'tool'))
+  check('tool-result image is text, never an image part', !toolJson.includes('image_url') && (toolJson.includes('[image:') || toolJson.includes('vision_analyze')), toolJson.slice(0, 200))
+  check('retry kept only the newest user image', countImg(secondJson) === 1, countImg(secondJson))
+
+  // prompt_cache_key only for api.openai.com (official)
+  await collect(new OpenAiAdapter({ apiKey: 'k', baseURL: '', provider: 'openai', maxTokens: 1024, fetch: fetchMock }), { model: 'gpt-4o', messages: [{ role: 'user', content: 'hi' }], sessionId: 'sess-1' })
+  const off = reqs[reqs.length - 1]
+  check('official OpenAI request carries prompt_cache_key (48 hex)', /^[0-9a-f]{48}$/.test(off.prompt_cache_key ?? ''), off.prompt_cache_key)
+  await collect(new OpenAiAdapter({ apiKey: 'k', baseURL: 'https://relay.example/v1', provider: 'default', maxTokens: 1024, fetch: fetchMock }), { model: 'm1', messages: [{ role: 'user', content: 'hi' }], sessionId: 'sess-1' })
+  const relay = reqs[reqs.length - 1]
+  check('generic relay gets no prompt_cache_key', !('prompt_cache_key' in relay), Object.keys(relay))
 }
 
 rmSync(dir, { recursive: true, force: true })

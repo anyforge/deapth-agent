@@ -16,7 +16,7 @@ import { extname } from 'node:path'
 import type { ModelMessage } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
-import { LlmAdapter, buildReasoning, detectReasoningFamily, resolveModelOverride, modelSupportsVision, omitsSamplingParams, resolveMaxOutputTokens, describeImageWithAuxModel, imageMarkerText, type ReasoningBuildResult, type VisionImageInput } from '@deapth/llm'
+import { LlmAdapter, buildReasoning, detectReasoningFamily, resolveModelOverride, modelSupportsVision, omitsSamplingParams, resolveMaxOutputTokens, describeImageWithAuxModel, imageMarkerText, isMistralRoute, mistralToolCallId, isPayloadTooLargeError, nextMediaPolicy, promptCacheKey, type ReasoningBuildResult, type VisionImageInput, type MediaPolicy } from '@deapth/llm'
 import type { GenerateOptions, Message, StreamChunk } from '@deapth/llm'
 
 /** Best-effort extraction of the HTTP status code from an AI SDK error object (for fallback / credential-pool cooldown decisions). */
@@ -110,7 +110,7 @@ export class OpenAiAdapter extends LlmAdapter {
     this.config = config
     this.providerName = config.provider ?? ''
     this.headers = config.headers
-    this.provider = createOpenAI({ apiKey: config.apiKey, baseURL: config.baseURL, headers: config.headers, fetch: config.fetch })
+    this.provider = createOpenAI({ apiKey: config.apiKey, baseURL: config.baseURL || undefined, headers: config.headers, fetch: config.fetch })
     this.reasoningEffort = config.reasoningEffort
     this.reasoningOverrides = config.reasoningOverrides
     this.temperature = config.temperature
@@ -153,6 +153,13 @@ export class OpenAiAdapter extends LlmAdapter {
     return provider.chatModel(modelId)
   }
 
+  /** prompt_cache_key is only understood by OpenAI's own API (Hermes gates it on the api.openai.com host). */
+  private supportsPromptCacheKey(): boolean {
+    const u = (this.config.baseURL ?? '').trim()
+    if (!u) return true
+    try { return new URL(u).hostname.toLowerCase() === 'api.openai.com' } catch { return false }
+  }
+
   /** Build the model for this request. When fields must be injected into the request JSON body (reasoning, extra_body), wrap a custom fetch to merge them in. */
   private makeModel(modelId: string, bodyInject: Record<string, unknown>) {
     const official = this.isOfficialOpenAI()
@@ -176,7 +183,7 @@ export class OpenAiAdapter extends LlmAdapter {
       return baseFetch(input as never, init as never)
     }
     if (!official) return this.compatChat(modelId, mergedFetch)
-    const p = createOpenAI({ apiKey: this.config.apiKey, baseURL: this.config.baseURL, headers: this.headers, fetch: mergedFetch })
+    const p = createOpenAI({ apiKey: this.config.apiKey, baseURL: this.config.baseURL || undefined, headers: this.headers, fetch: mergedFetch })
     return p.chat(modelId)
   }
 
@@ -189,7 +196,10 @@ export class OpenAiAdapter extends LlmAdapter {
     // Sampling params the model family rejects up-front (OpenAI reasoning families, Claude Opus 4.7+, Gemini 3.6+).
     let omitSampling = samplingRejectedRoutes.has(routeKey) || omitsSamplingParams(options.model)
     let dropReasoning = reasoningRejectedRoutes.has(routeKey)
-    for (let attempt = 0; attempt < 3; attempt++) {
+    // 413 recovery ladder (Hermes): full images → drop tool-result images → keep only the newest user
+    // message's images → text markers only.
+    let mediaPolicy: MediaPolicy = 'full'
+    for (let attempt = 0; attempt < 6; attempt++) {
       const reasoning: ReasoningBuildResult = dropReasoning
         ? { applied: false, wire: null }
         : buildReasoning({ family, provider: this.providerName, baseURL: this.config.baseURL, model: options.model, effort: rawEffort })
@@ -205,10 +215,17 @@ export class OpenAiAdapter extends LlmAdapter {
       let produced = false
       let rejectedReasoning = false
       let rejectedSampling = false
-      for await (const chunk of this.streamOnce(options, { reasoning, omitSampling, maxTokens })) {
+      let sizeRetry: MediaPolicy | null = null
+      for await (const chunk of this.streamOnce(options, { reasoning, omitSampling, maxTokens, mediaPolicy })) {
         if (chunk.type === 'error' && !produced) {
           if (reasoning.applied && isReasoningRejection(chunk.message, chunk.status)) { rejectedReasoning = true; break }
           if (!omitSampling && isSamplingRejection(chunk.message, chunk.status)) { rejectedSampling = true; break }
+          if (mediaPolicy !== 'none' && isPayloadTooLargeError(chunk.message, chunk.status)) {
+            // tool-result images are already text on this wire, so the ladder only considers user images
+            const ladderMsgs = options.messages.map((m) => (m.role === 'tool' && m.images?.length ? { ...m, images: undefined } : m))
+            const next = nextMediaPolicy(mediaPolicy, ladderMsgs)
+            if (next) { sizeRetry = next; break }
+          }
         }
         if (chunk.type === 'text-delta' || chunk.type === 'reasoning-delta' || chunk.type === 'tool-call') produced = true
         yield chunk
@@ -226,21 +243,27 @@ export class OpenAiAdapter extends LlmAdapter {
         omitSampling = true
         continue
       }
+      if (sizeRetry) { mediaPolicy = sizeRetry; continue }
       return
     }
   }
 
-  private async *streamOnce(options: GenerateOptions, wire: { reasoning: ReasoningBuildResult; omitSampling: boolean; maxTokens: number }): AsyncIterable<StreamChunk> {
+  private async *streamOnce(options: GenerateOptions, wire: { reasoning: ReasoningBuildResult; omitSampling: boolean; maxTokens: number; mediaPolicy: MediaPolicy }): AsyncIterable<StreamChunk> {
     const { reasoning } = wire
     // AI SDK v7: system messages can't go in messages, must use the `system` option (instructions)
     const systemContent = options.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n') || undefined
     const nonSystem = options.messages.filter((m) => m.role !== 'system')
-    const bodyInject: Record<string, unknown> = { ...(this.extraBody ?? {}), ...(reasoning.body ?? {}) }
+    const mistral = isMistralRoute(this.providerName, this.config.baseURL, options.model)
+    // OpenAI official caches on a content-addressed prompt_cache_key (Hermes `_content_cache_key`); only sent to api.openai.com.
+    const cacheKey = this.supportsPromptCacheKey()
+      ? promptCacheKey({ system: systemContent, tools: options.tools, sessionId: String(options.sessionId ?? '') })
+      : undefined
+    const bodyInject: Record<string, unknown> = { ...(this.extraBody ?? {}), ...(reasoning.body ?? {}), ...(cacheKey ? { prompt_cache_key: cacheKey } : {}) }
     const result = streamText({
       // `.chat()` uses the Chat Completions API (OpenAI-compatible endpoints like DeepSeek); the default model uses the Responses API
       model: this.makeModel(options.model, bodyInject),
       system: systemContent,
-      messages: await this.toModelMessages(nonSystem, options.model, options.signal),
+      messages: await this.toModelMessages(nonSystem, options.model, options.signal, wire.mediaPolicy, mistral),
       ...(wire.omitSampling ? {} : { temperature: options.temperature ?? this.temperature }),
       ...(wire.omitSampling || this.topP === undefined ? {} : { topP: this.topP }),
       maxOutputTokens: wire.maxTokens,
@@ -396,15 +419,23 @@ export class OpenAiAdapter extends LlmAdapter {
 
   /**
    * Convert our messages to AI SDK model messages. Image parts are only attached when the model is
-   * vision-capable (explicit capability beats the name heuristic). For non-vision models each image
-   * is replaced by a cached auxiliary-vision description (Hermes `vision_message_prep.py`), or a
-   * text marker pointing at `vision_analyze` when no auxiliary vision model is configured.
+   * vision-capable (explicit capability beats the name heuristic) and the current media policy
+   * allows them; other images are replaced by a cached auxiliary-vision description (Hermes
+   * `vision_message_prep.py`) or a text marker pointing at `vision_analyze`. Mistral routes get
+   * deterministic 9-char tool-call ids.
    */
-  private async toModelMessages(messages: readonly Message[], model?: string, signal?: AbortSignal): Promise<ModelMessage[]> {
+  private async toModelMessages(messages: readonly Message[], model?: string, signal?: AbortSignal, mediaPolicy: MediaPolicy = 'full', mistral = false): Promise<ModelMessage[]> {
     const out: ModelMessage[] = []
-    const allowVision = modelSupportsVision(model, this.vision)
-    const imageParts = async (img: VisionImageInput, kind: 'tool' | 'user'): Promise<Array<Record<string, unknown>>> => {
-      if (allowVision) {
+    const allowVision = mediaPolicy !== 'none' && modelSupportsVision(model, this.vision)
+    let lastUserImageIdx = -1
+    if (mediaPolicy === 'latestOnly') {
+      for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i]!.role === 'user' && messages[i]!.images?.length) { lastUserImageIdx = i; break }
+      }
+    }
+    const mapId = (id: string) => (mistral ? mistralToolCallId(id) : id)
+    const imageParts = async (img: VisionImageInput, kind: 'tool' | 'user', allowed: boolean): Promise<Array<Record<string, unknown>>> => {
+      if (allowVision && allowed) {
         const part = this.imagePart(img, kind)
         return part ? [part] : []
       }
@@ -413,13 +444,20 @@ export class OpenAiAdapter extends LlmAdapter {
     }
     const toolMsg = async (m: Message): Promise<ModelMessage> => {
       const value: Array<Record<string, unknown>> = [{ type: 'text', text: m.content }]
-      if (m.images?.length) for (const img of m.images) for (const part of await imageParts(img, 'tool')) value.push(part)
+      // OpenAI chat completions cannot carry images inside tool messages: describe them with the aux
+      // vision model (or marker) as text parts instead of embedding file parts.
+      if (m.images?.length) {
+        for (const img of m.images) {
+          const desc = await describeImageWithAuxModel(img, signal).catch(() => null)
+          value.push({ type: 'text', text: desc ? `[image: ${desc}]` : imageMarkerText(img) })
+        }
+      }
       return ({
         role: 'tool',
         content: [
           {
             type: 'tool-result' as const,
-            toolCallId: m.toolCallId ?? '',
+            toolCallId: mapId(m.toolCallId ?? ''),
             toolName: m.name ?? 'tool',
             output: { type: 'content' as const, value },
           },
@@ -445,7 +483,7 @@ export class OpenAiAdapter extends LlmAdapter {
         }
         out.push({
           role: 'assistant',
-          content: calls.map((tc) => ({ type: 'tool-call' as const, toolCallId: tc.id, toolName: tc.name, input: tc.args })),
+          content: calls.map((tc) => ({ type: 'tool-call' as const, toolCallId: mapId(tc.id), toolName: tc.name, input: tc.args })),
         } as unknown as ModelMessage)
         let j = i + 1
         for (; j < messages.length && messages[j]!.role === 'tool'; j++) {
@@ -462,9 +500,8 @@ export class OpenAiAdapter extends LlmAdapter {
       const parts: Array<Record<string, unknown>> = [{ type: 'text', text: m.content }]
       let hasExtra = false
       if (m.images?.length && (m.role === 'user' || m.role === 'assistant')) {
-        for (const img of m.images) {
-          for (const part of await imageParts(img, 'user')) { parts.push(part); hasExtra = true }
-        }
+        const allowed = mediaPolicy === 'full' || mediaPolicy === 'stripTool' || (mediaPolicy === 'latestOnly' && i === lastUserImageIdx)
+        for (const img of m.images) for (const part of await imageParts(img, 'user', allowed)) { parts.push(part); hasExtra = true }
       }
       if (hasExtra === false) out.push({ role: m.role, content: [{ type: 'text' as const, text: m.content }] } as ModelMessage)
       else out.push({ role: m.role, content: parts } as unknown as ModelMessage)

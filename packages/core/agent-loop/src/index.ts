@@ -959,6 +959,7 @@ export class AgentLoop extends Service {
       tools,
       signal,
       ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+      ...(sessionId ? { sessionId } : {}),
     }
     const chunks: StreamChunk[] = []
     for await (const chunk of this.ctx.llm.stream(options)) {
