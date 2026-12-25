@@ -2570,6 +2570,7 @@ export default function App() {
       onDragStart={(e) => { setDragSessionId(s.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id) }}
       onDragEnd={() => { setDragSessionId(null); setDragOverZone(null) }}
       onClick={() => { if (!editingId) void openSession(s.id) }}>
+      <span className={`s-dot${sessionActivity[s.id] === 'working' ? ' working' : sessionActivity[s.id] === 'unread' ? ' unread' : ''}`} />
       <div className="s-main">
         {editingId === s.id ? <input className="rename-input" value={editTitle} autoFocus onClick={e => e.stopPropagation()} onChange={e => setEditTitle(e.target.value)} onBlur={() => void renameSession(s.id)} onKeyDown={e => { if (e.key === 'Enter') void renameSession(s.id); if (e.key === 'Escape') setEditingId(null) }} /> : <div className="session-title" title={s.title || 'New session'} onDoubleClick={e => { e.stopPropagation(); setEditingId(s.id); setEditTitle(s.title || 'New session') }}>{s.title || 'New session'}</div>}
         <div className="session-time" title={`${s.updated_at && s.started_at && s.updated_at !== s.started_at ? `Updated ${fmtSessionTime(s.updated_at)} · Started ${fmtSessionTime(s.started_at)}` : `Started ${fmtSessionTime(s.started_at ?? s.updated_at)}`}`}>{fmtSessionTime(s.updated_at ?? s.started_at)}</div>
