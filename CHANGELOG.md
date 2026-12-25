@@ -2,6 +2,12 @@
 
 All changes are recorded here. Version `1.x.x`: minor bumps for big changes, patch for small fixes, major stays untouched.
 
+## [1.0.6] - 2026-12-25
+
+### Fixed
+
+- **`deapth` no longer bricks itself after an interrupted update**: if compiled modules are stale/missing (e.g. a previous `deapth update` stopped between `pnpm install` and `pnpm build`, leaving an old `lib/index.js` that imports a removed dependency), the CLI bootstrap now detects the module error, rebuilds the checkout (for `deapth update` it first runs `git pull --ff-only`), and re-execs itself. Set `DEAPTH_NO_AUTOHEAL=1` to disable.
+
 ## [1.0.5] - 2026-12-25
 
 ### Fixed

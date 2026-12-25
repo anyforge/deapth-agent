@@ -177,7 +177,7 @@ export class AcpServerConnectionImpl implements AcpAttachedConnection {
       this.imagePromptEnabled = this.config.supportsImages !== false && Boolean(paste)
       return {
         protocolVersion: ACP_PROTOCOL_VERSION,
-        agentInfo: { name: this.config.agentName ?? 'deapth-agent', version: this.config.agentVersion ?? '1.0.5' },
+        agentInfo: { name: this.config.agentName ?? 'deapth-agent', version: this.config.agentVersion ?? '1.0.6' },
         agentCapabilities: {
           promptCapabilities: { image: this.imagePromptEnabled, audio: false, embeddedContext: false },
           loadSession: true,

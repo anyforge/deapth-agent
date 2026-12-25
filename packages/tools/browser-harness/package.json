@@ -1,6 +1,6 @@
 {
   "name": "@deapth/browser-harness",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
