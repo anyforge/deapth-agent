@@ -2,6 +2,20 @@
 
 All changes are recorded here. Version `1.x.x`: minor bumps for big changes, patch for small fixes, major stays untouched.
 
+## [1.0.4] - 2026-12-25
+
+### Fixed
+
+- **No thinking for DeepSeek models on generic OpenAI-compatible endpoints** (`provider: default` + own `base_url`, e.g. `deepseek-flash`): the official OpenAI chat parser drops `reasoning_content` stream deltas, so no thinking events were emitted or persisted. Every non-official endpoint now goes through `@ai-sdk/openai-compatible`, which parses `reasoning_content` / `reasoning` into thinking — no provider label or model-name special case needed.
+
+### Changed
+
+- **Reasoning effort now follows Hermes's per-vendor model.** The internal ladder (`none < minimal < low < medium < high < xhigh < max`) is clamped onto each wire's real vocabulary — nearest weaker level, declared vendor overrides first, unknown levels passed through, `none` never used as a degradation target:
+  - generic OpenAI-compatible relays (`default` + own `base_url`, `custom`, vLLM, llama.cpp …) now send top-level `reasoning_effort` (previously nothing was dispatched);
+  - DeepSeek V4 / `deepseek-flash`: explicit `thinking` toggle + `reasoning_effort` `low|medium|high|max` (`xhigh→max`), `thinking: disabled` when off; V3 ids get nothing;
+  - Groq → `default`, Ollama → `think: false` when off, Kimi K3 (`medium→high`, `xhigh→max`) / K2, GLM-5.2 / 5.3, MiniMax-M4 (never `none`), Ox-Alpha own ladders; OpenAI reasoning models `low..xhigh` (`minimal→low`); OpenRouter `reasoning.effort`;
+  - a route that answers 400/422 to reasoning fields is remembered and retried once without them, so a reasoning knob can never make a model unusable. Covered by `testings/smoke-reasoning.mjs` (38 checks).
+
 ## [1.0.3] - 2026-12-25
 
 ### Fixed

@@ -1,6 +1,6 @@
 {
   "name": "@deapth/llm-openai",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -12,8 +12,8 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@ai-sdk/deepseek": "^3.0.98",
     "@ai-sdk/openai": "^4.0.69",
+    "@ai-sdk/openai-compatible": "^3.0.112",
     "@deapth/llm": "workspace:~",
     "ai": "^7.0.105"
   }

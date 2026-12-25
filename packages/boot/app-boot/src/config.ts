@@ -71,7 +71,7 @@ export interface ModelProviderConfig {
   top_p?: number
   /** Output token limit (mapped to maxOutputTokens). */
   max_tokens?: number
-  /** Reasoning effort (none/minimal/low/medium/high/xhigh; normalized per provider family before dispatch). */
+  /** Reasoning effort (none/minimal/low/medium/high/xhigh/max; clamped per provider/model wire vocabulary before dispatch — see @deapth/llm reasoning.ts). */
   reasoning_effort?: string | null
   /** Per-model reasoning effort overrides for this provider. */
   reasoning_overrides?: Record<string, string>

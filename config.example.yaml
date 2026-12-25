@@ -37,7 +37,7 @@ model:
   temperature: 0.7           # sampling temperature (unset = model default)
   top_p: 0.95                # nucleus sampling top_p (unset = model default)
   max_tokens: 8192           # max output tokens (unset = model default)
-  reasoning_effort: "medium"  # reasoning effort: off/none|minimal|low|medium|high|xhigh|max; normalized per provider family (DeepSeek→low/high/max; OpenAI reasoning→low..xhigh, non-reasoning ignored; OpenRouter→reasoning.effort; generic endpoints default off, use extra_body)
+  reasoning_effort: "medium"  # reasoning effort: off|none|minimal|low|medium|high|xhigh|max; each vendor wire only accepts a subset, so the level is clamped onto it (nearest weaker, never escalates): deepseek-flash / deepseek-v4+ -> thinking toggle + reasoning_effort low|medium|high|max; OpenAI reasoning models -> low..xhigh; OpenRouter -> reasoning.effort; any other OpenAI-compatible relay (e.g. provider: default + own base_url) -> top-level reasoning_effort, with per-model quirks (Kimi K3/K2, GLM-5.x, MiniMax-M4) and an automatic retry without the field when a route rejects it
   reasoning_overrides: {}     # per-model overrides (any spelling: model name or provider-prefixed, dot/dash interchangeable)
   default_headers: {}         # extra HTTP headers for OpenAI-compatible requests
   extra_headers: {}          # alias of default_headers (merged, extra wins)

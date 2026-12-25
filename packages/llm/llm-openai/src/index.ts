@@ -15,8 +15,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import type { ModelMessage } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
-import { createDeepSeek } from '@ai-sdk/deepseek'
-import { LlmAdapter, buildReasoning, detectReasoningFamily, resolveModelOverride, type ReasoningFamily } from '@deapth/llm'
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
+import { LlmAdapter, buildReasoning, detectReasoningFamily, resolveModelOverride, type ReasoningBuildResult } from '@deapth/llm'
 import type { GenerateOptions, Message, StreamChunk } from '@deapth/llm'
 
 /** Best-effort extraction of the HTTP status code from an AI SDK error object (for fallback / credential-pool cooldown decisions). */
@@ -26,6 +26,15 @@ function errorStatus(error: unknown): number | undefined {
 }
 
 /** Which stream chunks count as "producing output" — used to reset the idle timer (adapted from AI SDK `isOutputChunk`'s core set). */
+/** Routes (provider|baseURL|model) that answered 400/422 to reasoning fields: they are skipped from then on. */
+const reasoningRejectedRoutes = new Set<string>()
+
+/** Whether an error looks like the endpoint rejecting our reasoning fields (reasoning_effort / reasoning / thinking). */
+function isReasoningRejection(message: string, status?: number): boolean {
+  if (status !== 400 && status !== 422) return false
+  return /reasoning_effort|reasoning effort|reasoning\.effort|(?:reasoning|thinking)[^.]{0,48}(?:unsupported|not supported|invalid|unknown|unrecognized|unexpected)|(?:unsupported|not supported|invalid|unknown|unrecognized|unexpected)[^.]{0,48}(?:reasoning|thinking)/i.test(message)
+}
+
 function isOutputPart(part: { type: string }): boolean {
   return part.type === 'text-delta' || part.type === 'reasoning-delta' || part.type === 'tool-call'
 }
@@ -40,7 +49,7 @@ export interface OpenAiAdapterConfig {
   apiKey: string
   /** OpenAI-compatible endpoint; defaults to the official OpenAI endpoint. */
   baseURL?: string
-  /** provider name (from config model.provider / model_providers key): deepseek uses the DeepSeek native provider (parsing reasoning_content as reasoning-delta). */
+  /** provider name (from config model.provider / model_providers key). Non-official endpoints are served by @ai-sdk/openai-compatible so reasoning_content / reasoning deltas parse into thinking regardless of the provider label. */
   provider?: string
   /** Reasoning effort (config model.reasoning_effort; default medium): normalized per provider family before dispatch. */
   reasoningEffort?: string | null
@@ -66,10 +75,8 @@ export interface OpenAiAdapterConfig {
 
 export class OpenAiAdapter extends LlmAdapter {
   private readonly provider: ReturnType<typeof createOpenAI>
-  private readonly deepseek?: ReturnType<typeof createDeepSeek>
   private readonly config: OpenAiAdapterConfig
   private readonly providerName: string
-  private readonly family: ReasoningFamily
   private readonly reasoningEffort?: string | null
   private readonly reasoningOverrides?: Record<string, string>
   private readonly temperature?: number
@@ -84,12 +91,8 @@ export class OpenAiAdapter extends LlmAdapter {
     super()
     this.config = config
     this.providerName = config.provider ?? ''
-    this.family = detectReasoningFamily(config.provider, config.baseURL)
     this.headers = config.headers
     this.provider = createOpenAI({ apiKey: config.apiKey, baseURL: config.baseURL, headers: config.headers, fetch: config.fetch })
-    if ((config.provider ?? '').toLowerCase().includes('deepseek')) {
-      this.deepseek = createDeepSeek({ apiKey: config.apiKey, baseURL: config.baseURL, headers: config.headers, fetch: config.fetch })
-    }
     this.reasoningEffort = config.reasoningEffort
     this.reasoningOverrides = config.reasoningOverrides
     this.temperature = config.temperature
@@ -103,12 +106,37 @@ export class OpenAiAdapter extends LlmAdapter {
   }
 
   /**
-   * Build the underlying model for this request. When fields need injecting into the request JSON body
-   * (OpenRouter reasoning, extra_body), wrap a custom fetch to merge them in; otherwise reuse the constructor's provider instance.
-   */
+   * Official OpenAI / Azure endpoints keep the OpenAI provider; every other OpenAI-compatible
+   *  endpoint (including `provider: default` + a custom base_url) uses @ai-sdk/openai-compatible,
+   *  which parses `reasoning_content` / `reasoning` stream deltas into thinking — the OpenAI chat
+   *  parser drops them. */
+  private isOfficialOpenAI(): boolean {
+    const u = (this.config.baseURL ?? '').toLowerCase()
+    if (u.includes('api.openai.com') || u.includes('openai.azure.com')) return true
+    if (u) return false
+    const p = this.providerName.toLowerCase()
+    return p === '' || p === 'default' || p === 'openai' || p === 'azure-openai'
+  }
+
+  private compatChat(modelId: string, fetchImpl?: typeof fetch) {
+    const p = this.providerName.toLowerCase()
+    const baseURL = this.config.baseURL || (p.includes('deepseek') ? 'https://api.deepseek.com/v1' : 'https://api.openai.com/v1')
+    const provider = createOpenAICompatible({
+      name: this.providerName || 'openai-compatible',
+      apiKey: this.config.apiKey,
+      baseURL,
+      headers: this.headers,
+      includeUsage: true,
+      fetch: fetchImpl ?? this.config.fetch,
+    })
+    return provider.chatModel(modelId)
+  }
+
+  /** Build the model for this request. When fields must be injected into the request JSON body (reasoning, extra_body), wrap a custom fetch to merge them in. */
   private makeModel(modelId: string, bodyInject: Record<string, unknown>) {
+    const official = this.isOfficialOpenAI()
     if (!Object.keys(bodyInject).length) {
-      return this.deepseek ? this.deepseek.chat(modelId) : this.provider.chat(modelId)
+      return official ? this.provider.chat(modelId) : this.compatChat(modelId)
     }
     const baseFetch = this.config.fetch ?? fetch
     const mergedFetch: typeof fetch = async (input, init) => {
@@ -126,25 +154,43 @@ export class OpenAiAdapter extends LlmAdapter {
       }
       return baseFetch(input as never, init as never)
     }
-    if (this.deepseek) {
-      const ds = createDeepSeek({ apiKey: this.config.apiKey, baseURL: this.config.baseURL, headers: this.headers, fetch: mergedFetch })
-      return ds.chat(modelId)
-    }
+    if (!official) return this.compatChat(modelId, mergedFetch)
     const p = createOpenAI({ apiKey: this.config.apiKey, baseURL: this.config.baseURL, headers: this.headers, fetch: mergedFetch })
     return p.chat(modelId)
   }
 
   async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+    const family = detectReasoningFamily(this.providerName, this.config.baseURL, options.model)
+    // reasoning effort: per-model override > global; mapped per provider family into its wire form (see @deapth/llm reasoning.ts)
+    const effortOverride = resolveModelOverride(this.reasoningOverrides, options.model, this.providerName)
+    const rawEffort = (options.reasoningEffort as string | null | undefined) ?? effortOverride ?? this.reasoningEffort ?? null
+    const routeKey = `${this.providerName}|${this.config.baseURL ?? ''}|${options.model}`
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const dropReasoning = attempt > 0 || reasoningRejectedRoutes.has(routeKey)
+      const reasoning: ReasoningBuildResult = dropReasoning
+        ? { applied: false, wire: null }
+        : buildReasoning({ family, provider: this.providerName, baseURL: this.config.baseURL, model: options.model, effort: rawEffort })
+      let produced = false
+      let rejected: StreamChunk | undefined
+      for await (const chunk of this.streamOnce(options, reasoning)) {
+        if (chunk.type === 'error' && !produced && reasoning.applied && isReasoningRejection(chunk.message, chunk.status)) {
+          rejected = chunk
+          break
+        }
+        if (chunk.type === 'text-delta' || chunk.type === 'reasoning-delta' || chunk.type === 'tool-call') produced = true
+        yield chunk
+      }
+      if (!rejected) return
+      // The endpoint rejected the reasoning fields (400/422): remember the route and retry once without them
+      // (Hermes's route-verdict tolerance — a reasoning knob must never make the model unusable).
+      reasoningRejectedRoutes.add(routeKey)
+    }
+  }
+
+  private async *streamOnce(options: GenerateOptions, reasoning: ReasoningBuildResult): AsyncIterable<StreamChunk> {
     // AI SDK v7: system messages can't go in messages, must use the `system` option (instructions)
     const systemContent = options.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n') || undefined
     const nonSystem = options.messages.filter((m) => m.role !== 'system')
-    // reasoning effort: per-model override > global; mapped per provider family into its wire form (see @deapth/llm reasoning.ts)
-    const effortOverride = resolveModelOverride(this.reasoningOverrides, options.model, this.providerName)
-    const reasoning = buildReasoning({
-      family: this.family,
-      model: options.model,
-      effort: (options.reasoningEffort as string | null | undefined) ?? effortOverride ?? this.reasoningEffort ?? null,
-    })
     const bodyInject: Record<string, unknown> = { ...(this.extraBody ?? {}), ...(reasoning.body ?? {}) }
     const result = streamText({
       // `.chat()` uses the Chat Completions API (OpenAI-compatible endpoints like DeepSeek); the default model uses the Responses API
